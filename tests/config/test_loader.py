@@ -19,7 +19,7 @@ from watchtower.filters import (
     PriceBelow,
     TextContains,
 )
-from watchtower.notifiers import ConsoleNotifier, DiscordNotifier
+from watchtower.notifiers import ConsoleNotifier, DiscordNotifier, Notifier, QuietHours, RateLimited
 from watchtower.sources import FakeSource, RSSSource, WebPageSource
 
 
@@ -29,6 +29,22 @@ def _write_config(tmp_path: Path, text: str) -> Path:
     config_file.parent.mkdir(parents=True, exist_ok=True)
     config_file.write_text(text, encoding="utf-8")
     return config_file
+
+
+def _load_notifier(tmp_path: Path, notify_entry: str) -> Notifier:
+    """Load a watcher with one notify entry and return its notifier."""
+    config_file = _write_config(
+        tmp_path,
+        dedent(f"""
+            watchers:
+              - name: W
+                source: {{ type: fake }}
+                diff: {{ type: text }}
+                notify:
+                  - {notify_entry}
+        """),
+    )
+    return load_config(config_file).watchers[0].build().notifiers[0]
 
 
 def test_load_example_config() -> None:
@@ -78,6 +94,47 @@ def test_load_example_config() -> None:
     assert isinstance(w2.filters[0], Or)
     assert len(w2.notifiers) == 1
     assert isinstance(w2.notifiers[0], ConsoleNotifier)
+
+
+def test_notify_rate_limit_wraps_notifier(tmp_path: Path) -> None:
+    """The rate_limit key wraps the plugin notifier in RateLimited."""
+    notifier = _load_notifier(tmp_path, "{ type: console, rate_limit: 10 }")
+
+    assert isinstance(notifier, RateLimited)
+    assert notifier._per_hour == 10
+    assert notifier._send_alerts is False
+    assert isinstance(notifier._notifier, ConsoleNotifier)
+
+
+def test_notify_quiet_hours_wraps_notifier(tmp_path: Path) -> None:
+    """The quiet_hours key wraps the plugin notifier in QuietHours."""
+    notifier = _load_notifier(tmp_path, "{ type: console, quiet_hours: [23, 7] }")
+
+    assert isinstance(notifier, QuietHours)
+    assert (notifier._start, notifier._end) == (23, 7)
+    assert notifier._send_alerts is False
+    assert isinstance(notifier._notifier, ConsoleNotifier)
+
+
+def test_notify_both_decorators_wrap_in_adr_order(tmp_path: Path) -> None:
+    """Quiet hours are outermost, and send_alerts reaches both decorators."""
+    notifier = _load_notifier(
+        tmp_path,
+        "{ type: console, rate_limit: 10, quiet_hours: [23, 7], send_alerts: true }",
+    )
+
+    assert isinstance(notifier, QuietHours)
+    assert isinstance(notifier._notifier, RateLimited)
+    assert isinstance(notifier._notifier._notifier, ConsoleNotifier)
+    assert notifier._send_alerts is True
+    assert notifier._notifier._send_alerts is True
+
+
+def test_notify_send_alerts_alone_does_not_wrap(tmp_path: Path) -> None:
+    """send_alerts has no effect without a decorator to pass it to."""
+    notifier = _load_notifier(tmp_path, "{ type: console, send_alerts: true }")
+
+    assert type(notifier) is ConsoleNotifier
 
 
 def test_yaml_substitutes_webhook_secret_from_environment(
@@ -558,6 +615,83 @@ def test_missing_optional_dependency_is_config_error(
                       - { type: console, invalid_kw: 1 }
                 """),
             "Watcher 'W' key 'notify'",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, rate_limit: 0 }
+            """),
+            "Watcher 'W' key 'notify': rate_limit: per_hour must be at least 1",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, rate_limit: abc }
+            """),
+            "'rate_limit' must be an integer",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, rate_limit: true }
+            """),
+            "'rate_limit' must be an integer",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, quiet_hours: [23] }
+            """),
+            "'quiet_hours' must be a list of two integers",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, quiet_hours: [7, 7] }
+            """),
+            "quiet hours must have different start and end hours",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, quiet_hours: 23 }
+            """),
+            "'quiet_hours' must be a list of two integers",
+        ),
+        (
+            dedent("""
+                watchers:
+                  - name: W
+                    source: { type: fake }
+                    diff: { type: text }
+                    notify:
+                      - { type: console, send_alerts: maybe }
+            """),
+            "'send_alerts' must be a boolean",
         ),
         (
             "database: 12345\nwatchers: []\n",

@@ -101,7 +101,7 @@ class QuietHours(Notifier):
             raise ValueError(msg)
         if start == end:
             msg = f"quiet hours must have different start and end hours, got {start=}, {end=}."
-            raise ValueError()
+            raise ValueError(msg)
         self._notifier = notifier
         self._start = start
         self._end = end
