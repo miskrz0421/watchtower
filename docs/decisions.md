@@ -499,12 +499,12 @@ PR that makes the decision.
 - Context: `RateLimited` and `QuietHours` wrap another notifier, so they do not fit the config's
   "one mapping, one plugin" rule for `notify` entries (ADR-017).
 - Decision:
-  - Two optional keys of any `notify` entry: `rate_limit: 10` (events per hour) and
-    `quiet_hours: [23, 7]` (local hours, from and to). The loader takes them out, creates the
-    notifier from the rest and wraps it. Plugins therefore cannot use these two names for their own
-    parameters.
+  - Three optional keys of any `notify` entry: `rate_limit: 10` (events per hour), `quiet_hours: [23, 7]`
+    (local hours, from and to), and `send_alerts` (whether alerts should bypass them, default false).
+    The loader takes them out, creates the notifier from the rest and wraps it. Plugins therefore
+    cannot use these names for their own parameters.
   - With both keys, the result is `QuietHours(RateLimited(notifier))`: an event dropped in the
-    quiet hours does not use up the limit.
+    quiet hours does not use up the limit. Both wrappers are passed `send_alerts` if present.
   - A dropped event is logged at INFO and not sent later. It stays in the history, because the
     `HistoryRecorder` listens on the bus and not to the notifiers (ADR-006).
   - The decorators are notifiers but not in the registry: they need a notifier, not only YAML values.
@@ -580,8 +580,8 @@ PR that makes the decision.
     does not repeat it. `Backoff` and recovery send nothing.
   - The alert is not published as `ChangeDetected`: nothing on the website changed, so it does not
     belong in the history. Observers get `WatcherStateChanged`.
-  - Rate limits and quiet hours (ADR-026) apply to it as to any event: the user asked for quiet, and
-    the log and the tray still show the state.
+  - Rate limits and quiet hours (ADR-026) apply to it by default: the user asked for quiet, and
+    the log and the tray still show the state. `send_alerts: true` lets it through if the user wants.
 - Alternatives: an observer of `WatcherStateChanged` that sends the alerts (it would need to know the
   notifiers of every watcher, and the bus is for global observers); a second `Notifier` method (every
   plugin would have to implement it); putting the last error into the alert (it may contain an

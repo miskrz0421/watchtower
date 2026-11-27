@@ -80,6 +80,26 @@ def test_send_shows_summary_and_changes() -> None:
     assert "Changed: Flat Kazimierz, 2 500 zł → 2 400 zł" in message
 
 
+def test_send_shows_alert_with_empty_message() -> None:
+    """An alert with no changes still shows its summary as the notification title."""
+    backend = Mock()
+    notifier = DesktopNotifier(backend=backend)
+    alert = ChangeEvent(
+        watcher_name="Cheap flats",
+        timestamp=datetime(2026, 11, 21, 10, 0, tzinfo=UTC),
+        changes=(),
+        summary="Watcher disabled after 5 failures",
+    )
+
+    assert alert.is_alert()
+    notifier.send(alert)
+
+    backend.send.assert_called_once_with(
+        "Cheap flats: Watcher disabled after 5 failures",
+        "",
+    )
+
+
 def test_send_includes_text_diff() -> None:
     """A text change shows its diff in the notification body."""
     backend = Mock()

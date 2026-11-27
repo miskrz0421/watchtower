@@ -166,3 +166,13 @@ class ChangeEvent:
     timestamp: datetime
     changes: tuple[Change, ...]
     summary: str
+
+    def is_alert(self) -> bool:
+        """Check whether the event is an alert.
+
+        Alerts are ChangeEvents with no changes.
+
+        Returns:
+            True when the event has no changes.
+        """
+        return not self.changes
