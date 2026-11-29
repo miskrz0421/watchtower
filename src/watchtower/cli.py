@@ -215,9 +215,30 @@ def _report_command(args: argparse.Namespace) -> int:
         0 when the charts are saved.
 
     Raises:
-        WatchtowerError: If the config has no database or it cannot be read.
+        WatchtowerError: If the reports extra is missing, the config has no
+            database, or the history cannot be read.
     """
-    raise NotImplementedError
+    # Imported here, so the other commands work without the reports extra (ADR-003).
+    from watchtower import MissingDependencyError
+
+    try:
+        from watchtower.reports import save_charts
+    except ImportError as err:
+        msg = (
+            "The report command requires pandas and matplotlib; "
+            "install them with `uv sync --extra reports`"
+        )
+        raise MissingDependencyError(msg) from err
+
+    config = load_config(args.config)
+    if config.database is None:
+        msg = f"Config file {args.config} has no 'database' key; reports need a database"
+        raise ConfigError(msg)
+
+    paths = save_charts(HistoryStore(config.database), args.out)
+    for path in paths:
+        print(path)
+    return 0
 
 
 def _plugins_command(args: argparse.Namespace) -> int:
