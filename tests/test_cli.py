@@ -327,6 +327,20 @@ def test_gui_starts_the_app_with_the_watchers_of_the_config(
     assert history is not None
 
 
+def test_gui_without_gui_extra_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that gui prints an install hint instead of a traceback without the gui extra."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "watchtower.gui", None)
+
+    assert main(["gui", str(_file_config(tmp_path, watched))]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error:")
+    assert "uv sync --extra gui" in err
+
+
 @pytest.mark.network
 def test_check_reports_only_cheap_new_flats(
     tmp_path: Path, fake_listings: FakeListings, capsys: pytest.CaptureFixture[str]
