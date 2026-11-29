@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 
 from watchtower._models import Item, Snapshot
 from watchtower._registry import register_source
@@ -21,8 +21,8 @@ class FakeSource(Source):
 
     def __init__(
         self,
-        snapshots: Sequence[Snapshot] | None = None,
-        contents: Sequence[str] | None = None,
+        snapshots: Iterable[Snapshot] | None = None,
+        contents: Iterable[str] | None = None,
     ) -> None:
         """Initialize FakeSource with either snapshots or raw string contents.
 

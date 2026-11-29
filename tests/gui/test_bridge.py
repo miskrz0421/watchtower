@@ -14,7 +14,6 @@ from watchtower import (
     ConfigReloaded,
     Event,
     EventBus,
-    FetchFailed,
     WatcherState,
     WatcherStateChanged,
 )
@@ -29,7 +28,6 @@ _EMPTY_EVENT = ChangeEvent(
 _SIGNAL_FOR_EVENT = [
     ("check_completed", CheckCompleted(watcher_name="a", duration_seconds=0.1, ok=True)),
     ("change_detected", ChangeDetected(watcher_name="a", event=_EMPTY_EVENT)),
-    ("fetch_failed", FetchFailed(watcher_name="a", error="server down")),
     (
         "state_changed",
         WatcherStateChanged(

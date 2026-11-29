@@ -14,13 +14,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from functools import partial
 from html import escape
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TypedDict
+
+# BaseHTTPRequestHandler's own arguments, passed on to it unchanged.
+type _HandlerArg = Any
 
 _DEFAULT_HOST = "127.0.0.1"
 _DEFAULT_PORT = 8000
@@ -69,7 +72,7 @@ def load_listings(path: Path) -> list[Listing]:
     return [_to_listing(entry) for entry in data]
 
 
-def _to_listing(entry: dict[str, Any]) -> Listing:
+def _to_listing(entry: object) -> Listing:
     """Check one JSON entry and convert it to a Listing.
 
     Args:
@@ -79,8 +82,11 @@ def _to_listing(entry: dict[str, Any]) -> Listing:
         The entry as a Listing.
 
     Raises:
-        ValueError: If a field is missing or has the wrong type.
+        ValueError: If the entry is not an object, or a field is missing or has the wrong type.
     """
+    if not isinstance(entry, dict):
+        msg = f"Invalid listing {entry!r}: not a JSON object"
+        raise ValueError(msg)
     try:
         return Listing(
             id=str(entry["id"]),
@@ -105,7 +111,7 @@ def format_price(price: int) -> str:
     return f"{price:,} zł".replace(",", " ")
 
 
-def render_html(listings: list[Listing]) -> str:
+def render_html(listings: Iterable[Listing]) -> str:
     """Render the listings page.
 
     Each offer follows the HTML contract agreed with WebPageSource: a
@@ -174,7 +180,7 @@ def render_json(listings: list[Listing]) -> str:
     return json.dumps(listings, ensure_ascii=False, indent=2)
 
 
-def render_rss(listings: list[Listing], base_url: str) -> str:
+def render_rss(listings: Iterable[Listing], base_url: str) -> str:
     """Render the listings as an RSS 2.0 feed.
 
     Args:
@@ -210,7 +216,7 @@ def render_rss(listings: list[Listing], base_url: str) -> str:
 class ListingsHandler(BaseHTTPRequestHandler):
     """Answers GET requests from the current contents of the data file."""
 
-    def __init__(self, *args: Any, data_path: Path, **kwargs: Any) -> None:
+    def __init__(self, *args: _HandlerArg, data_path: Path, **kwargs: _HandlerArg) -> None:
         """Remember the data file, then let the base class handle the request.
 
         The base constructor handles the request immediately, so `data_path`
@@ -254,7 +260,7 @@ class ListingsHandler(BaseHTTPRequestHandler):
 
         self._reply(HTTPStatus.NOT_FOUND, "text/plain", f"Not found: {self.path}\n")
 
-    def _find_detail(self, listings: list[Listing]) -> Listing | None:
+    def _find_detail(self, listings: Iterable[Listing]) -> Listing | None:
         """Return the listing addressed by a /flats/<id> path, if any.
 
         Args:
@@ -321,7 +327,7 @@ def make_server(host: str, port: int, data_path: Path) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, port), handler)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     """Parse the command line and serve until Ctrl+C.
 
     Args:

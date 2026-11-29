@@ -19,7 +19,15 @@ class _NotificationBackend(Protocol):
     """The part of DesktopNotifierSync that DesktopNotifier uses."""
 
     def send(self, title: str, message: str) -> str:
-        """Show a notification and return its identifier."""
+        """Show a notification and return its identifier.
+
+        Args:
+            title: First line of the notification.
+            message: Text under the title.
+
+        Returns:
+            Identifier of the shown notification.
+        """
         ...
 
 

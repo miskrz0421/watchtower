@@ -12,7 +12,7 @@ from textwrap import dedent
 import pytest
 
 from conftest import SAMPLE_LISTINGS, FakeListings
-from watchtower import Change, ChangeEvent, ChangeKind, EventBus, Item
+from watchtower import Change, ChangeEvent, ChangeKind, Item
 from watchtower.cli import main
 from watchtower.core import ReloadConfig, Scheduler
 from watchtower.storage import HistoryStore
@@ -247,24 +247,6 @@ def test_run_checks_until_ctrl_c(
     assert len(list(HistoryStore(tmp_path / "watchtower.db").checks())) == 1
 
 
-@pytest.fixture
-def started_apps(
-    monkeypatch: pytest.MonkeyPatch,
-) -> list[tuple[Scheduler, HistoryStore | None]]:
-    """Replace the app, which ends with code 3, and return what each start of it got."""
-    started: list[tuple[Scheduler, HistoryStore | None]] = []
-
-    def fake_run_gui(
-        scheduler: Scheduler, event_bus: EventBus, history: HistoryStore | None
-    ) -> int:
-        """Remember what the app got instead of opening a window."""
-        started.append((scheduler, history))
-        return 3
-
-    monkeypatch.setattr("watchtower.gui.run_gui", fake_run_gui)
-    return started
-
-
 def test_gui_reload_uses_the_edited_config(
     tmp_path: Path, started_apps: list[tuple[Scheduler, HistoryStore | None]]
 ) -> None:
@@ -325,6 +307,20 @@ def test_gui_starts_the_app_with_the_watchers_of_the_config(
     [(scheduler, history)] = started_apps
     assert [status.name for status in scheduler.statuses()] == ["Notes"]
     assert history is not None
+
+
+def test_gui_without_gui_extra_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that gui prints an install hint instead of a traceback without the gui extra."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "watchtower.gui", None)
+
+    assert main(["gui", str(_file_config(tmp_path, watched))]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error:")
+    assert "uv sync --extra gui" in err
 
 
 @pytest.mark.network

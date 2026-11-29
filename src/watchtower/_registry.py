@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import NoneType, UnionType
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast, get_args, get_type_hints
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args, get_type_hints
 
 if TYPE_CHECKING:
     from watchtower.diffs._base import Differ
     from watchtower.filters._base import Filter
     from watchtower.notifiers._base import Notifier
     from watchtower.sources._base import Source
-
-_T = TypeVar("_T")
 
 type _Kind = Literal["source", "differ", "filter", "notifier"]
 
@@ -73,10 +71,11 @@ def _base_class_for(kind: _Kind) -> type[object]:
 
             return Notifier
     # Unreachable: ``kind`` is a Literal, but keep the function total.
-    raise ValueError(f"Unknown plugin kind {kind!r}")
+    msg = f"Unknown plugin kind {kind!r}"
+    raise ValueError(msg)
 
 
-def _register(kind: _Kind, name: str) -> Callable[[type[_T]], type[_T]]:
+def _register[T](kind: _Kind, name: str) -> Callable[[type[T]], type[T]]:
     """Internal decorator helper to register a plugin class under a specific kind.
 
     Args:
@@ -91,7 +90,7 @@ def _register(kind: _Kind, name: str) -> Callable[[type[_T]], type[_T]]:
         ValueError: If ``name`` is already registered for ``kind``.
     """
 
-    def decorator(cls: type[_T]) -> type[_T]:
+    def decorator(cls: type[T]) -> type[T]:
         """Register the class and return it unchanged.
 
         Args:
@@ -121,7 +120,7 @@ def _register(kind: _Kind, name: str) -> Callable[[type[_T]], type[_T]]:
     return decorator
 
 
-def register_source(name: str) -> Callable[[type[_T]], type[_T]]:
+def register_source[T](name: str) -> Callable[[type[T]], type[T]]:
     """Decorator to register a Source implementation.
 
     Args:
@@ -133,7 +132,7 @@ def register_source(name: str) -> Callable[[type[_T]], type[_T]]:
     return _register("source", name)
 
 
-def register_differ(name: str) -> Callable[[type[_T]], type[_T]]:
+def register_differ[T](name: str) -> Callable[[type[T]], type[T]]:
     """Decorator to register a Differ implementation.
 
     Args:
@@ -145,7 +144,7 @@ def register_differ(name: str) -> Callable[[type[_T]], type[_T]]:
     return _register("differ", name)
 
 
-def register_filter(name: str) -> Callable[[type[_T]], type[_T]]:
+def register_filter[T](name: str) -> Callable[[type[T]], type[T]]:
     """Decorator to register a Filter implementation.
 
     Args:
@@ -157,7 +156,7 @@ def register_filter(name: str) -> Callable[[type[_T]], type[_T]]:
     return _register("filter", name)
 
 
-def register_notifier(name: str) -> Callable[[type[_T]], type[_T]]:
+def register_notifier[T](name: str) -> Callable[[type[T]], type[T]]:
     """Decorator to register a Notifier implementation.
 
     Args:
@@ -169,7 +168,7 @@ def register_notifier(name: str) -> Callable[[type[_T]], type[_T]]:
     return _register("notifier", name)
 
 
-def _lookup[T](registry: dict[str, type[T]], kind: str, name: str) -> type[T]:
+def _lookup[T](registry: Mapping[str, type[T]], kind: str, name: str) -> type[T]:
     """Look up a plugin class in a typed registry, raising KeyError if not found.
 
     Args:

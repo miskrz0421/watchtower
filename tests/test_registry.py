@@ -11,8 +11,15 @@ from typing import cast
 import pytest
 
 from watchtower import (
+    Change,
     ChangeEvent,
     ChangeKind,
+    Differ,
+    Filter,
+    Item,
+    Notifier,
+    Snapshot,
+    Source,
     create,
     create_differ,
     create_filter,
@@ -24,10 +31,8 @@ from watchtower import (
     register_notifier,
     register_source,
 )
-from watchtower._models import Change, Item, Snapshot
 from watchtower._registry import _accepts, _base_class_for, _check_arguments, _Kind
 from watchtower.diffs import ItemDiff, TextDiff
-from watchtower.diffs._base import Differ
 from watchtower.filters import (
     KindIs,
     Matches,
@@ -36,13 +41,11 @@ from watchtower.filters import (
     PriceBelow,
     TextContains,
 )
-from watchtower.filters._base import Filter
 from watchtower.notifiers import (
     ConsoleNotifier,
     DesktopNotifier,
     DiscordNotifier,
 )
-from watchtower.notifiers._base import Notifier
 from watchtower.sources import (
     FakeSource,
     FileSource,
@@ -50,7 +53,6 @@ from watchtower.sources import (
     RSSSource,
     WebPageSource,
 )
-from watchtower.sources._base import Source
 
 
 class _FakeBackend:

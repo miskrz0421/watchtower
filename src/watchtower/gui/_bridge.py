@@ -9,7 +9,6 @@ from watchtower._events import (
     CheckCompleted,
     ConfigReloaded,
     EventBus,
-    FetchFailed,
     WatcherStateChanged,
 )
 
@@ -24,7 +23,6 @@ class EngineBridge(QObject):
 
     check_completed = Signal(CheckCompleted)
     change_detected = Signal(ChangeDetected)
-    fetch_failed = Signal(FetchFailed)
     state_changed = Signal(WatcherStateChanged)
     config_reloaded = Signal(ConfigReloaded)
     line_logged = Signal(str)
@@ -37,6 +35,5 @@ class EngineBridge(QObject):
         """
         event_bus.subscribe(CheckCompleted, self.check_completed.emit)
         event_bus.subscribe(ChangeDetected, self.change_detected.emit)
-        event_bus.subscribe(FetchFailed, self.fetch_failed.emit)
         event_bus.subscribe(WatcherStateChanged, self.state_changed.emit)
         event_bus.subscribe(ConfigReloaded, self.config_reloaded.emit)

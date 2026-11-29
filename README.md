@@ -17,9 +17,9 @@ history and reports) or **headless** from the command line.
 | M1 | Foundations | ✅ done |
 | M2 | Real data and memory | ✅ done |
 | M3 | Config and filters | ✅ done |
-| M4 | Robustness and real notifications | 🚧 in progress |
-| M5 | Desktop app | 🚧 in progress |
-| M6 | Analytics and final demo | ⏳ planned |
+| M4 | Robustness and real notifications | ✅ done |
+| M5 | Desktop app | ✅ done |
+| M6 | Analytics and final demo | ✅ done |
 
 ## Quick start
 
@@ -39,7 +39,7 @@ just coverage              # the tests with an HTML coverage report
 just format                # fix formatting and auto-fixable lint problems
 just lint                  # report lint problems
 just typecheck             # mypy
-just check                 # everything CI runs, tests with coverage (fails below 95%)
+just check                 # everything CI runs, tests with coverage (fails below 99%)
 # run
 just watchtower plugins    # the app; arguments are passed on
 just gui                   # the tray app on examples/config.yaml
@@ -51,17 +51,20 @@ The dev tools already include the `gui`, `reports` and `desktop` extras;
 `uv sync --no-dev --all-extras` installs only the app with all of them, and `--extra NAME`
 picks single ones, e.g. `uv sync --no-dev --extra desktop`.
 
-The app's own commands are entry points declared under `[project.scripts]` in `pyproject.toml`
-(added milestone by milestone):
+The app's own commands are entry points declared under `[project.scripts]` in `pyproject.toml`:
 
 ```bash
-uv run watchtower check config.yaml    # check every watcher once      (M3)
-uv run watchtower run config.yaml      # headless scheduler            (M3)
-uv run watchtower plugins [config.yaml] # list registered plugins       (M3)
-uv run watchtower gui config.yaml      # tray app                      (M5)
-uv run watchtower report config.yaml   # charts as PNG files           (M6)
-uv run watchtower-fake-listings        # fake listings website for demos
+uv run watchtower check config.yaml      # check every watcher once
+uv run watchtower run config.yaml        # run the watchers headless until Ctrl+C
+uv run watchtower gui config.yaml        # the same in the tray app
+uv run watchtower report config.yaml     # save history charts as PNG files
+uv run watchtower plugins [config.yaml]  # list the registered plugins
+uv run watchtower-fake-listings          # fake listings website for demos
 ```
+
+A wrong config, an unusable database or a missing extra ends in one `Error: ...` line and exit
+code 1. `gui` needs the `gui` extra and `report` the `reports` extra; without them the error
+names the `uv sync --extra ...` command to run.
 
 ## Demo: watchers from a config file
 
@@ -77,8 +80,28 @@ just watchtower run examples/config.yaml    # terminal 2: checks every 30 s / 1 
 
 `just watchtower check examples/config.yaml` checks every watcher once instead. Snapshots and
 the history of checks and changes are kept in the SQLite file named by `database`
-(`examples/watchtower.db`, delete the file after upgrading if you see `no column named diff_text`),
-so a restart does not report old changes again.
+(`examples/watchtower.db`), so a restart does not report old changes again.
+
+The same config in the tray app:
+
+```bash
+just serve      # terminal 1
+just gui        # terminal 2: tray icon + window
+```
+
+The tray icon is red if a watcher is disabled, orange if one is backing off, grey if all are
+paused and green otherwise; its menu opens the window, pauses or resumes everything, reloads the
+config and quits. The window has four tabs:
+
+- **Watchers**: state, interval and last check of each watcher; Pause, Resume, Check now and Reload
+  config. Stop the server and press Check now: the watcher backs off, and after five failed checks
+  in a row it is disabled and its notifiers are told.
+- **Changes**: every reported change from the history, newest first, with its details.
+- **Reports**: the charts of `watchtower report`; a picker chooses whose price chart is shown,
+  and Refresh reads the history again.
+- **Log**: Watchtower's own log lines.
+
+The engine runs in its own thread, so the window never waits for the network (ADR-024).
 
 See [examples/fake_listings/README.md](examples/fake_listings/README.md) for the server.
 
@@ -99,7 +122,7 @@ prices. Requires the `reports` extra (`uv sync --no-dev --extra reports`, includ
 > item's initial price, so tracking a price trend requires a watcher whose filters let price
 > changes through.
 
-## Example (target API)
+## Notifications on the desktop and on Discord
 
 ```yaml
 watchers:
@@ -162,6 +185,9 @@ file runs as Python when the config is loaded, so only list files you trust. A f
 once: after editing a loaded plugin, restart the app; a newly listed file is picked up by Reload
 config.
 
+[`examples/plugin_demo/`](examples/plugin_demo/README.md) is a complete example: new pull requests
+of a GitHub repository, sent to the desktop and to a text file by a plugin notifier.
+
 ## Project structure
 
 ```
@@ -173,7 +199,8 @@ config.
 ├── .github/              PR template and CI workflow
 ├── docs/                 architecture and design decisions
 ├── src/watchtower/       the package
-├── tests/                pytest tests
+├── tests/                pytest tests, one folder per package, plus an end-to-end demo test
+├── examples/             example config, fake listings website, plugin demo
 └── .artifacts/           tool caches and coverage data (generated, not in git)
 ```
 

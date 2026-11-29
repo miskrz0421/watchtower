@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import pytest
 
 from watchtower import Change, ChangeKind, Item, Snapshot, create_differ
 from watchtower.diffs import ItemDiff
 
 
-def _summary(changes: list[Change]) -> list[tuple[ChangeKind, str | None, str | None]]:
+def _summary(changes: Iterable[Change]) -> list[tuple[ChangeKind, str | None, str | None]]:
     """Reduce changes to (kind, item key, before key) tuples for comparison."""
     return [
         (

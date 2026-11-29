@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import httpx
@@ -88,7 +88,7 @@ def _is_storable(response: httpx.Response) -> bool:
     return "no-store" not in response.headers.get("cache-control", "").lower()
 
 
-def _with_headers(request: httpx.Request, extra: dict[str, str]) -> httpx.Request:
+def _with_headers(request: httpx.Request, extra: Mapping[str, str]) -> httpx.Request:
     """Copy `request` with extra headers, leaving the caller's request untouched.
 
     Args:
@@ -136,7 +136,8 @@ class PoliteTransport(httpx.BaseTransport):
             ValueError: If min_delay is negative.
         """
         if min_delay < 0:
-            raise ValueError("min_delay must not be negative")
+            msg = "min_delay must not be negative"
+            raise ValueError(msg)
         self._inner = inner
         self._min_delay = min_delay
         self._now = now

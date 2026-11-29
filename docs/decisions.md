@@ -3,12 +3,49 @@
 A log of every non-obvious choice and the reasons behind it. Each entry is added in the same
 PR that makes the decision.
 
-**Template**
+## Index
+
+- [ADR-001: Reduce the scope of the original concept](#adr-001-reduce-the-scope-of-the-original-concept)
+- [ADR-002: uv + `src/` layout + hatchling](#adr-002-uv--src-layout--hatchling)
+- [ADR-003: Qt and pandas are optional extras](#adr-003-qt-and-pandas-are-optional-extras)
+- [ADR-004: First run is a baseline](#adr-004-first-run-is-a-baseline)
+- [ADR-005: Filters act on single Changes](#adr-005-filters-act-on-single-changes)
+- [ADR-006: Watchers call their own notifiers; the bus is for global observers](#adr-006-watchers-call-their-own-notifiers-the-bus-is-for-global-observers)
+- [ADR-007: Synchronous engine, one check at a time](#adr-007-synchronous-engine-one-check-at-a-time)
+- [ADR-008: Injected clock](#adr-008-injected-clock)
+- [ADR-009: Stdlib where it is good enough](#adr-009-stdlib-where-it-is-good-enough)
+- [ADR-010: Secrets come from environment variables](#adr-010-secrets-come-from-environment-variables)
+- [ADR-011: Discord is the only external notification channel](#adr-011-discord-is-the-only-external-notification-channel)
+- [ADR-012: Item keys and what counts as a changed item](#adr-012-item-keys-and-what-counts-as-a-changed-item)
+- [ADR-013: Where snapshots are loaded and saved](#adr-013-where-snapshots-are-loaded-and-saved)
+- [ADR-014: Reading a price out of free text](#adr-014-reading-a-price-out-of-free-text)
+- [ADR-015: What is public and how private names are marked](#adr-015-what-is-public-and-how-private-names-are-marked)
+- [ADR-016: One way to run things, one place for generated files, a coverage floor](#adr-016-one-way-to-run-things-one-place-for-generated-files-a-coverage-floor)
+- [ADR-017: Config file format](#adr-017-config-file-format)
+- [ADR-018: One builder for Python and YAML; observers attach themselves](#adr-018-one-builder-for-python-and-yaml-observers-attach-themselves)
+- [ADR-019: Composite filters accept any number of inner filters](#adr-019-composite-filters-accept-any-number-of-inner-filters)
+- [ADR-020: When the scheduler runs a check, and what it does with failures](#adr-020-when-the-scheduler-runs-a-check-and-what-it-does-with-failures)
+- [ADR-021: History storage schema and streaming generator queries](#adr-021-history-storage-schema-and-streaming-generator-queries)
+- [ADR-022: The CLI runs watchers from a config file](#adr-022-the-cli-runs-watchers-from-a-config-file)
+- [ADR-023: Watcher states and commands](#adr-023-watcher-states-and-commands)
+- [ADR-024: GUI threading and the bridge contract](#adr-024-gui-threading-and-the-bridge-contract)
+- [ADR-025: Diff text storage in history](#adr-025-diff-text-storage-in-history)
+- [ADR-026: Notifier decorators in the config](#adr-026-notifier-decorators-in-the-config)
+- [ADR-027: Charts are matplotlib figures used by both the CLI and the GUI](#adr-027-charts-are-matplotlib-figures-used-by-both-the-cli-and-the-gui)
+- [ADR-028: Reloading the config replaces the watchers](#adr-028-reloading-the-config-replaces-the-watchers)
+- [ADR-029: Retrying transient HTTP failures](#adr-029-retrying-transient-http-failures)
+- [ADR-030: One polite transport for all HTTP sources](#adr-030-one-polite-transport-for-all-http-sources)
+- [ADR-031: Report tables and what each number means](#adr-031-report-tables-and-what-each-number-means)
+- [ADR-032: The Log tab shows Watchtower's log through the bridge](#adr-032-the-log-tab-shows-watchtowers-log-through-the-bridge)
+- [ADR-033: A disabled watcher alerts the user through its own notifiers](#adr-033-a-disabled-watcher-alerts-the-user-through-its-own-notifiers)
+- [ADR-034: The registry checks plugins and their arguments](#adr-034-the-registry-checks-plugins-and-their-arguments)
+- [ADR-035: Plugin modules are listed in the config file](#adr-035-plugin-modules-are-listed-in-the-config-file)
+
+**Template** for a new entry
 
 ```
 ## ADR-NNN: Title
-- Status: accepted | replaced by ADR-MMM
-- Milestone:
+- Status: accepted · milestone (or: replaced by ADR-MMM)
 - Context: what problem we had
 - Decision: what we chose
 - Alternatives: what else we considered and why not
@@ -56,6 +93,9 @@ PR that makes the decision.
   in `dev`). It sets a new pattern: a plugin imports its optional package inside `__init__`, a
   missing one raises the new public `MissingDependencyError`, and the config loader turns that
   into a `ConfigError` naming the watcher.
+- Note (M6): `watchtower gui` without the `gui` extra and `watchtower report` without `reports`
+  raise `MissingDependencyError` too, so they print an `Error:` line with the `uv sync --extra`
+  command instead of a traceback.
 
 ## ADR-004: First run is a baseline
 - Status: accepted · M1
@@ -213,6 +253,9 @@ PR that makes the decision.
   keeps its name because `[project.scripts]` points at it. Inside the package, modules still
   import from the `_` module that defines a name, which keeps imports free of cycles. Tests
   import only from the package roots, and `tests/test_public_api.py` checks every `__all__`.
+- Note (M6): a test imports a public name only from its package root. A test of a private
+  helper (`_format_interval`, `LogHandler`) imports it from the module that defines it, as
+  there is no other way to reach it.
 
 ## ADR-016: One way to run things, one place for generated files, a coverage floor
 - Status: accepted · after M2
@@ -245,6 +288,9 @@ PR that makes the decision.
     (`[group]`, which `just` shows), `.gitignore`, the CI steps and `examples/config.yaml`. The
     `dev` dependencies are split into `test`, `lint`, `types` and `extras`; `extras` refers to the
     project's own extras, so each version is written once.
+  - Note (M6, final): every stub is implemented, so the `raise NotImplementedError` exclusion is
+    gone, and the floor is raised to 99%. The final code is at 100% on Linux; the floor stays a
+    little under that, so a line only one system runs does not fail the other's CI.
 - Alternatives: a Makefile (needs tabs, awkward on Windows, built for files rather than
   commands); only `uv run ...` lines in the README (nothing keeps them up to date); a Python
   task runner such as poethepoet (one more dependency inside the project, less known); a 100%
@@ -475,6 +521,9 @@ PR that makes the decision.
   way. How long a notification stays on screen is up to the OS notification server: after a
   one-shot `watchtower check` it may disappear at once, so use `watchtower run` or the tray app.
   Messages are cut to 2000 characters (Windows rejects toasts over about 30 KB).
+- Note (M6): the bridge no longer has a `fetch_failed` signal. No tab used it, and
+  `check_completed` carries the same error. Its signals are `check_completed`, `change_detected`,
+  `state_changed`, `config_reloaded` (ADR-028) and `line_logged` (ADR-032).
 
 ## ADR-025: Diff text storage in history
 - Status: accepted · M5
@@ -549,46 +598,6 @@ PR that makes the decision.
   - *Reload config* is a button of the Watchers tab and an entry of the tray menu; it does not depend
     on the selected watcher. A failed reload is shown in the log.
 
-## ADR-032: The Log tab shows Watchtower's log through the bridge
-- Status: accepted · M6
-- Context: checks, failures and reloads are logged (ADR-020), but a user of the tray app has no
-  terminal. Lines are logged in the engine thread and must not bring secrets into the window (ADR-010).
-- Decision:
-  - While the app runs, a `LogHandler` on the `watchtower` logger turns each record into a line and
-    emits it as `EngineBridge.line_logged`. Qt queues it to the GUI thread like the other signals
-    (ADR-024), so the engine never touches a widget.
-  - Other libraries are left out. `httpx`, for instance, logs full addresses.
-  - A line has the local time, the level and the message. Of an exception only its type is shown: a
-    traceback may contain the text of an error with a secret. The terminal still has it.
-  - The tab keeps the last 1000 lines and starts empty; the history is in the database, not in the log.
-- Alternatives: the tab as one more observer of the bus (it would repeat the texts of
-  `LoggingObserver` and miss what is only logged, such as a failed notifier); a log file that
-  the tab reads (one more setting, and the tab would have to poll the file); hiding known secrets
-  in the text (the loader would have to keep every substituted value).
-- Consequences: whatever is logged as a message is visible, so messages must not contain secrets. The
-  error text of a source may contain its address, so a secret token in a source URL would be shown.
-
-## ADR-033: A disabled watcher alerts the user through its own notifiers
-- Status: accepted · M6
-- Context: a watcher that fails five times in a row is not checked any more (ADR-023). The log and
-  the tray show it, but a user waiting for a Discord message would only notice that nothing comes.
-- Decision:
-  - When a watcher becomes `Disabled`, the scheduler calls `Watcher.send_alert`, which sends a
-    `ChangeEvent` with a summary and no changes to the watcher's notifiers. A notifier that fails is
-    logged, as with changes.
-  - The alert is sent once per transition, so a `CheckNow` that fails on a disabled watcher
-    does not repeat it. `Backoff` and recovery send nothing.
-  - The alert is not published as `ChangeDetected`: nothing on the website changed, so it does not
-    belong in the history. Observers get `WatcherStateChanged`.
-  - Rate limits and quiet hours (ADR-026) apply to it by default: the user asked for quiet, and
-    the log and the tray still show the state. `send_alerts: true` lets it through if the user wants.
-- Alternatives: an observer of `WatcherStateChanged` that sends the alerts (it would need to know the
-  notifiers of every watcher, and the bus is for global observers); a second `Notifier` method (every
-  plugin would have to implement it); putting the last error into the alert (it may contain an
-  address with a secret, and the log has it).
-- Consequences: a notifier must accept an event without changes. The alert runs in the engine
-  thread, so a slow notifier delays the next check, as with changes.
-
 ## ADR-029: Retrying transient HTTP failures
 - Status: accepted · M6
 - Context: `HttpSource.fetch` raises `httpx.HTTPError` for both temporary problems (connection
@@ -646,6 +655,76 @@ PR that makes the decision.
   restart the first request downloads the whole page again. A server that sends neither header is
   downloaded in full every time, as before.
 
+## ADR-031: Report tables and what each number means
+- Status: accepted · M6
+- Context: `reports/_tables.py` turns the raw `HistoryStore` records into pandas tables for the
+  charts (ADR-027) and the CLI. Timestamps in SQLite are UTC, checks can fail at different stages,
+  and the `changes` table only stores changes that passed a watcher's filters.
+- Decision:
+  - `changes_per_week(history)` converts each stored UTC timestamp to the machine's **local
+    timezone** before bucketing by week (Monday `00:00` local date). Weeks are rows and watcher
+    names are columns, zero-filled for watchers with no changes in a given week; an empty history
+    returns an empty `DataFrame` with a `week` index.
+  - `failure_rate(history)` counts every recorded check in `checks` per watcher (`checks`, `failed`,
+    and `failure_rate = failed / checks` in `[0.0, 1.0]`). A failed check is a `CheckRecord` with
+    `ok=False`, which `Watcher.check_once` emits when fetching, parsing, diffing, or saving
+    snapshots raises (after `@retry` is exhausted, ADR-029). A check whose notifier fails still
+    counts as `ok=True` because the check itself succeeded; baseline and no-change runs also count
+    as `ok=True`. An empty history returns an empty `DataFrame` with columns `checks`, `failed`,
+    and `failure_rate` indexed by `watcher_name`.
+  - `price_trend(history, watcher_name, key)` reads `NEW` and `CHANGED` records for that item key
+    that have a non-null `price`, ignoring `REMOVED` records (which carry the last known item rather
+    than a new price observation), and returns `timestamp` (local time) and `price` sorted oldest
+    first. Because `HistoryRecorder` records only *reported* changes (ADR-006, ADR-021), a watcher
+    filtered with `new_items` will never record later price updates; tracking a price trend requires
+    a watcher whose filters let `changed` items through.
+- Alternatives: bucketing weeks in UTC (splits Sunday-evening local activity into the next or
+  previous week depending on the user's timezone); storing unfiltered prices in a separate table
+  (duplicates snapshot history and breaks the "history is what was reported" contract); treating
+  notifier errors as failed checks (would trigger backoff and disable a watcher when Discord is down).
+- Consequences: empty histories produce empty typed tables with predictable columns instead of
+  exceptions. Changing a watcher's filters changes which price points enter future reports.
+
+## ADR-032: The Log tab shows Watchtower's log through the bridge
+- Status: accepted · M6
+- Context: checks, failures and reloads are logged (ADR-020), but a user of the tray app has no
+  terminal. Lines are logged in the engine thread and must not bring secrets into the window (ADR-010).
+- Decision:
+  - While the app runs, a `LogHandler` on the `watchtower` logger turns each record into a line and
+    emits it as `EngineBridge.line_logged`. Qt queues it to the GUI thread like the other signals
+    (ADR-024), so the engine never touches a widget.
+  - Other libraries are left out. `httpx`, for instance, logs full addresses.
+  - A line has the local time, the level and the message. Of an exception only its type is shown: a
+    traceback may contain the text of an error with a secret. The terminal still has it.
+  - The tab keeps the last 1000 lines and starts empty; the history is in the database, not in the log.
+- Alternatives: the tab as one more observer of the bus (it would repeat the texts of
+  `LoggingObserver` and miss what is only logged, such as a failed notifier); a log file that
+  the tab reads (one more setting, and the tab would have to poll the file); hiding known secrets
+  in the text (the loader would have to keep every substituted value).
+- Consequences: whatever is logged as a message is visible, so messages must not contain secrets. The
+  error text of a source may contain its address, so a secret token in a source URL would be shown.
+
+## ADR-033: A disabled watcher alerts the user through its own notifiers
+- Status: accepted · M6
+- Context: a watcher that fails five times in a row is not checked any more (ADR-023). The log and
+  the tray show it, but a user waiting for a Discord message would only notice that nothing comes.
+- Decision:
+  - When a watcher becomes `Disabled`, the scheduler calls `Watcher.send_alert`, which sends a
+    `ChangeEvent` with a summary and no changes to the watcher's notifiers. A notifier that fails is
+    logged, as with changes.
+  - The alert is sent once per transition, so a `CheckNow` that fails on a disabled watcher
+    does not repeat it. `Backoff` and recovery send nothing.
+  - The alert is not published as `ChangeDetected`: nothing on the website changed, so it does not
+    belong in the history. Observers get `WatcherStateChanged`.
+  - Rate limits and quiet hours (ADR-026) apply to it by default: the user asked for quiet, and
+    the log and the tray still show the state. `send_alerts: true` lets it through if the user wants.
+- Alternatives: an observer of `WatcherStateChanged` that sends the alerts (it would need to know the
+  notifiers of every watcher, and the bus is for global observers); a second `Notifier` method (every
+  plugin would have to implement it); putting the last error into the alert (it may contain an
+  address with a secret, and the log has it).
+- Consequences: a notifier must accept an event without changes. The alert runs in the engine
+  thread, so a slow notifier delays the next check, as with changes.
+
 ## ADR-034: The registry checks plugins and their arguments
 - Status: accepted · M6
 - Context: a wrong value in the config, such as `price_below: abc`, was found only during a check,
@@ -685,33 +764,3 @@ PR that makes the decision.
   every command (the config would not work without it).
 - Consequences: a config file can run code, so it has to be trusted like the plugin itself; it
   already names the database and the webhooks. Editing a loaded plugin file needs a restart.
-
-## ADR-031: Report tables and what each number means
-- Status: accepted · M6
-- Context: `reports/_tables.py` turns the raw `HistoryStore` records into pandas tables for the
-  charts (ADR-027) and the CLI. Timestamps in SQLite are UTC, checks can fail at different stages,
-  and the `changes` table only stores changes that passed a watcher's filters.
-- Decision:
-  - `changes_per_week(history)` converts each stored UTC timestamp to the machine's **local
-    timezone** before bucketing by week (Monday `00:00` local date). Weeks are rows and watcher
-    names are columns, zero-filled for watchers with no changes in a given week; an empty history
-    returns an empty `DataFrame` with a `week` index.
-  - `failure_rate(history)` counts every recorded check in `checks` per watcher (`checks`, `failed`,
-    and `failure_rate = failed / checks` in `[0.0, 1.0]`). A failed check is a `CheckRecord` with
-    `ok=False`, which `Watcher.check_once` emits when fetching, parsing, diffing, or saving
-    snapshots raises (after `@retry` is exhausted, ADR-029). A check whose notifier fails still
-    counts as `ok=True` because the check itself succeeded; baseline and no-change runs also count
-    as `ok=True`. An empty history returns an empty `DataFrame` with columns `checks`, `failed`,
-    and `failure_rate` indexed by `watcher_name`.
-  - `price_trend(history, watcher_name, key)` reads `NEW` and `CHANGED` records for that item key
-    that have a non-null `price`, ignoring `REMOVED` records (which carry the last known item rather
-    than a new price observation), and returns `timestamp` (local time) and `price` sorted oldest
-    first. Because `HistoryRecorder` records only *reported* changes (ADR-006, ADR-021), a watcher
-    filtered with `new_items` will never record later price updates; tracking a price trend requires
-    a watcher whose filters let `changed` items through.
-- Alternatives: bucketing weeks in UTC (splits Sunday-evening local activity into the next or
-  previous week depending on the user's timezone); storing unfiltered prices in a separate table
-  (duplicates snapshot history and breaks the "history is what was reported" contract); treating
-  notifier errors as failed checks (would trigger backoff and disable a watcher when Discord is down).
-- Consequences: empty histories produce empty typed tables with predictable columns instead of
-  exceptions. Changing a watcher's filters changes which price points enter future reports.

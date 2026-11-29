@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
@@ -193,10 +194,15 @@ def _gui_command(args: argparse.Namespace) -> int:
         The exit code of the app.
 
     Raises:
-        WatchtowerError: If the config or the database cannot be used.
+        WatchtowerError: If the gui extra is missing, or the config or the
+            database cannot be used.
     """
     # Imported here, so the other commands work without the gui extra (ADR-003).
-    from watchtower.gui import run_gui
+    try:
+        from watchtower.gui import run_gui
+    except ImportError as err:
+        msg = "The gui command requires PySide6; install it with `uv sync --extra gui`"
+        raise MissingDependencyError(msg) from err
 
     config = load_config(args.config)
     event_bus = EventBus()
@@ -308,7 +314,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Run the `watchtower` command.
 
     Args:
