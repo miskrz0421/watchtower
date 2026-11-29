@@ -10,7 +10,7 @@ from typing import NamedTuple
 import pandas as pd
 
 from watchtower._models import ChangeKind
-from watchtower.storage._history import HistoryStore
+from watchtower.storage import HistoryStore
 
 
 class PricedRecord(NamedTuple):
@@ -169,15 +169,15 @@ def price_trend(history: HistoryStore, watcher_name: str, key: str) -> pd.DataFr
     Raises:
         StorageError: If the history cannot be read.
     """
-    points: list[tuple[pd.Timestamp, int, float]] = []
-    for idx, record in enumerate(priced_records(history, watcher_name)):
-        if record.key != key:
-            continue
-        points.append((local_timestamp(record.timestamp), idx, record.price))
+    points: list[tuple[pd.Timestamp, float]] = [
+        (local_timestamp(record.timestamp), record.price)
+        for record in priced_records(history, watcher_name)
+        if record.key == key
+    ]
 
-    points.sort(key=lambda point: (point[0], point[1]))
+    points.sort(key=lambda point: point[0])
     timestamps = [point[0] for point in points]
-    prices = [point[2] for point in points]
+    prices = [point[1] for point in points]
     return pd.DataFrame(
         {
             "timestamp": pd.Series(timestamps, dtype="datetime64[ns]"),

@@ -8,7 +8,14 @@ import sys
 from functools import partial
 from pathlib import Path
 
-from watchtower import ChangeEvent, ConfigError, EventBus, WatchtowerError, list_plugins
+from watchtower import (
+    ChangeEvent,
+    ConfigError,
+    EventBus,
+    MissingDependencyError,
+    WatchtowerError,
+    list_plugins,
+)
 from watchtower.config import Config, load_config
 from watchtower.core import LoggingObserver, Scheduler, Watcher
 from watchtower.storage import HistoryRecorder, HistoryStore, SnapshotStore
@@ -219,8 +226,6 @@ def _report_command(args: argparse.Namespace) -> int:
             database, or the history cannot be read.
     """
     # Imported here, so the other commands work without the reports extra (ADR-003).
-    from watchtower import MissingDependencyError
-
     try:
         from watchtower.reports import save_charts
     except ImportError as err:

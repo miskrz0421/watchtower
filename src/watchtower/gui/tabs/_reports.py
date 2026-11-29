@@ -22,7 +22,7 @@ from watchtower.reports import (
     price_figure,
     watchers_with_prices,
 )
-from watchtower.storage._history import HistoryStore
+from watchtower.storage import HistoryStore
 
 _CHART_MIN_HEIGHT = 280
 _NO_DATABASE_MESSAGE = "No database configured — add 'database' to your config to view reports."

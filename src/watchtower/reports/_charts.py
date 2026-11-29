@@ -20,22 +20,14 @@ from watchtower.reports._tables import (
     local_timestamp,
     priced_records,
 )
-from watchtower.storage._history import HistoryStore
+from watchtower.storage import HistoryStore
 
 _FIG_SIZE = (8.0, 4.5)
 _DPI = 150
+_FAILURE_LABEL_PADDING = 3
+_FAILURE_Y_LIMIT = 112.0
 _MAX_STEM_LENGTH = 80
 _UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
-_WINDOWS_RESERVED_NAMES = frozenset(
-    {
-        "CON",
-        "PRN",
-        "AUX",
-        "NUL",
-        *(f"COM{i}" for i in range(1, 10)),
-        *(f"LPT{i}" for i in range(1, 10)),
-    }
-)
 
 
 def _new_figure() -> tuple[Figure, Axes]:
@@ -89,24 +81,24 @@ def _collect_price_series(history: HistoryStore, watcher_name: str) -> list[_Pri
         StorageError: If the history cannot be read.
     """
     titles: dict[str, str] = {}
-    raw_points: dict[str, list[tuple[pd.Timestamp, int, float]]] = {}
-    for idx, record in enumerate(priced_records(history, watcher_name)):
+    raw_points: dict[str, list[tuple[pd.Timestamp, float]]] = {}
+    for record in priced_records(history, watcher_name):
         title = record.title.strip() if record.title is not None else ""
         titles[record.key] = title or record.key
         raw_points.setdefault(record.key, []).append(
-            (local_timestamp(record.timestamp), idx, record.price)
+            (local_timestamp(record.timestamp), record.price)
         )
 
     title_counts = Counter(titles.values())
     series: list[_PriceSeries] = []
     for key, title in titles.items():
         label = f"{title} ({key})" if title_counts[title] > 1 else title
-        points = sorted(raw_points[key], key=lambda point: (point[0], point[1]))
+        points = sorted(raw_points[key], key=lambda point: point[0])
         series.append(
             _PriceSeries(
                 label=label,
                 timestamps=[point[0] for point in points],
-                prices=[point[2] for point in points],
+                prices=[point[1] for point in points],
             )
         )
     return series
@@ -134,14 +126,10 @@ def _safe_filename_stem(name: str) -> str:
         name: Raw watcher name.
 
     Returns:
-        Non-empty ASCII stem free of path separators and Windows device names.
+        Non-empty ASCII stem free of path separators.
     """
     cleaned = _UNSAFE_FILENAME_CHARS.sub("_", name).strip("._-")[:_MAX_STEM_LENGTH].strip("._-")
-    if not cleaned:
-        return "watcher"
-    if cleaned.upper() in _WINDOWS_RESERVED_NAMES:
-        return f"watcher_{cleaned}"
-    return cleaned
+    return cleaned or "watcher"
 
 
 def _unique_price_filename(watcher_name: str, used_stems: set[str]) -> str:
@@ -228,20 +216,16 @@ def failure_figure(history: HistoryStore) -> Figure:
     rates_pct = [float(val) * 100.0 for val in df["failure_rate"]]
     positions = list(range(len(watchers)))
     bars = ax.bar(positions, rates_pct)
-
-    for bar, checks, failed in zip(bars, df["checks"], df["failed"], strict=True):
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            bar.get_height() + 2.0,
-            f"{int(failed)}/{int(checks)}",
-            ha="center",
-            va="bottom",
-        )
+    labels = [
+        f"{int(failed)}/{int(checks)}"
+        for checks, failed in zip(df["checks"], df["failed"], strict=True)
+    ]
+    ax.bar_label(bars, labels=labels, padding=_FAILURE_LABEL_PADDING)
 
     ax.set_title("Check failure rate")
     ax.set_xlabel("Watcher")
     ax.set_ylabel("Failure rate (%)")
-    ax.set_ylim(0.0, 112.0)
+    ax.set_ylim(0.0, _FAILURE_Y_LIMIT)
     ax.set_xticks(positions)
     rotate = len(watchers) > 3
     ax.set_xticklabels(

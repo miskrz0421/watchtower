@@ -267,7 +267,7 @@ def test_save_charts_saves_one_safe_price_png_per_priced_watcher(
     assert len(set(names)) == 7
     assert names[:2] == ["changes.png", "failure_rate.png"]
     assert all(name.startswith("prices_") and name.endswith(".png") for name in names[2:])
-    assert "prices_watcher_CON.png" in names
+    assert "prices_CON.png" in names
     assert "prices_watcher.png" in names
     for path in paths:
         assert path.read_bytes().startswith(_PNG_HEADER)
