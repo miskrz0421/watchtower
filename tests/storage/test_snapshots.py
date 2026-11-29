@@ -102,3 +102,12 @@ def test_corrupted_data_raises_storage_error(tmp_path: Path) -> None:
 
     with pytest.raises(StorageError, match="invalid"):
         SnapshotStore(path).load("flats")
+
+
+def test_not_a_sqlite_file_raises_storage_error(tmp_path: Path) -> None:
+    """Test that a non-SQLite database file raises StorageError."""
+    bad_db = tmp_path / "corrupt.db"
+    bad_db.write_bytes(b"not a sqlite database")
+
+    with pytest.raises(StorageError, match="failed"):
+        SnapshotStore(bad_db)

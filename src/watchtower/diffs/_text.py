@@ -47,8 +47,5 @@ class TextDiff(Differ):
             )
         )
 
-        if not diff_lines:
-            return []
-
         diff_str = "".join(diff_lines)
         return [Change(kind=ChangeKind.TEXT, diff_text=diff_str)]

@@ -71,4 +71,4 @@ def test_parse_interval_overflow_raises_config_error() -> None:
 def test_parse_non_string_raises_config_error() -> None:
     """Test that non-string interval input raises ConfigError."""
     with pytest.raises(ConfigError, match="Interval must be text"):
-        parse_interval(15)  # type: ignore[arg-type]
+        parse_interval(15)

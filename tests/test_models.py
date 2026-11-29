@@ -92,3 +92,9 @@ def test_error_hierarchy() -> None:
 
     with pytest.raises(WatchtowerError):
         raise SourceError("Failed to fetch")
+
+
+def test_change_repr_without_item() -> None:
+    """Test Change.__repr__ when no item or diff text is attached."""
+    change = Change(kind=ChangeKind.NEW)
+    assert repr(change) == "Change(kind=new)"
