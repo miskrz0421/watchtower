@@ -43,6 +43,7 @@ just check                 # everything CI runs, tests with coverage (fails belo
 # run
 just watchtower plugins    # the app; arguments are passed on
 just gui                   # the tray app on examples/config.yaml
+just report                # save history charts as PNG files (reports_out/)
 just serve                 # fake listings website for demos
 ```
 
@@ -80,6 +81,23 @@ the history of checks and changes are kept in the SQLite file named by `database
 so a restart does not report old changes again.
 
 See [examples/fake_listings/README.md](examples/fake_listings/README.md) for the server.
+
+## Reports
+
+Generate PNG charts from the SQLite history configured under `database`:
+
+```bash
+just report                                       # uses examples/config.yaml, writes to reports_out/
+uv run watchtower report config.yaml --out charts # custom config and output folder
+```
+
+This writes `changes.png` (reported changes per local week), `failure_rate.png` (share of failed
+checks per watcher), and one `prices_<watcher>.png` chart for each watcher that recorded item
+prices. Requires the `reports` extra (`uv sync --no-dev --extra reports`, included in `just install`).
+
+> History records only *reported* changes: a watcher filtered with `new_items` only records an
+> item's initial price, so tracking a price trend requires a watcher whose filters let price
+> changes through.
 
 ## Example (target API)
 
