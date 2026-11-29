@@ -169,7 +169,8 @@ def test_price_figure_draws_lines_and_disambiguates_duplicate_titles(
     fig.savefig(io.BytesIO(), format="png")
     x_labels = [tick.get_text() for tick in ax.get_xticklabels() if tick.get_text()]
     assert len(x_labels) >= 2
-    assert any("Nov-" in label for label in x_labels)
+    # matplotlib names the month in the current locale (Qt sets it from the system).
+    assert f"{t2.strftime('%b')}-12" in x_labels
     assert any(":" in label for label in x_labels)
 
 
