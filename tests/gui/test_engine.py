@@ -63,3 +63,19 @@ def test_stop_right_after_start_ends_the_thread(hourly_scheduler: Scheduler) -> 
     engine.stop()
 
     assert engine.isFinished()
+
+
+def test_run_checks_in_the_calling_thread_until_stop(
+    qtbot: QtBot, bus: EventBus, hourly_scheduler: Scheduler
+) -> None:
+    """Test that run, which Qt calls in the new thread, runs the scheduler until it is stopped."""
+    checks = _CheckThreads(bus)
+    engine = EngineThread(hourly_scheduler)
+    caller = threading.Thread(target=engine.run)
+
+    caller.start()
+    qtbot.waitUntil(lambda: len(checks.threads) == 1)
+    hourly_scheduler.stop()
+    caller.join()
+
+    assert checks.threads == [caller]

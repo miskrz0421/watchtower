@@ -213,6 +213,9 @@ PR that makes the decision.
   keeps its name because `[project.scripts]` points at it. Inside the package, modules still
   import from the `_` module that defines a name, which keeps imports free of cycles. Tests
   import only from the package roots, and `tests/test_public_api.py` checks every `__all__`.
+- Note (M6): a test imports a public name only from its package root. A test of a private
+  helper (`_format_interval`, `LogHandler`) imports it from the module that defines it, as
+  there is no other way to reach it.
 
 ## ADR-016: One way to run things, one place for generated files, a coverage floor
 - Status: accepted · after M2
