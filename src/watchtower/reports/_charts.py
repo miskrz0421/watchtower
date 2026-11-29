@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 from matplotlib.axes import Axes
@@ -62,7 +63,14 @@ def _empty_figure(title: str, message: str = "No data yet") -> Figure:
     return fig
 
 
-def _priced_items(history: HistoryStore, watcher_name: str) -> list[tuple[str, str]]:
+class _PricedItem(NamedTuple):
+    """Priced item key paired with a disambiguated chart legend label."""
+
+    key: str
+    label: str
+
+
+def _priced_items(history: HistoryStore, watcher_name: str) -> list[_PricedItem]:
     """Collect item keys that have recorded prices for one watcher, with display labels.
 
     Args:
@@ -70,7 +78,7 @@ def _priced_items(history: HistoryStore, watcher_name: str) -> list[tuple[str, s
         watcher_name: Watcher whose changes are inspected.
 
     Returns:
-        List of `(key, label)` pairs in first-seen order.
+        List of `_PricedItem` entries in first-seen order.
     """
     titles: dict[str, str] = {}
     for record in history.changes(watcher_name):
@@ -81,7 +89,10 @@ def _priced_items(history: HistoryStore, watcher_name: str) -> list[tuple[str, s
 
     title_counts = Counter(titles.values())
     return [
-        (key, f"{title} ({key})" if title_counts[title] > 1 else title)
+        _PricedItem(
+            key=key,
+            label=f"{title} ({key})" if title_counts[title] > 1 else title,
+        )
         for key, title in titles.items()
     ]
 
@@ -260,11 +271,11 @@ def price_figure(history: HistoryStore, watcher_name: str) -> Figure:
         return _empty_figure(f"Price trend: {watcher_name}", "No data yet (no prices)")
 
     fig, ax = _new_figure()
-    for key, label in items:
-        df = price_trend(history, watcher_name, key)
+    for item in items:
+        df = price_trend(history, watcher_name, item.key)
         times = [pd.Timestamp(ts).to_pydatetime().timestamp() for ts in df["timestamp"]]
         prices = [float(price) for price in df["price"]]
-        ax.plot(times, prices, marker="o", label=label)
+        ax.plot(times, prices, marker="o", label=item.label)
 
     ax.set_title(f"Price trend: {watcher_name}")
     ax.set_xlabel("Time")
