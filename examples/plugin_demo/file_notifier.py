@@ -54,12 +54,13 @@ class FileNotifier(Notifier):
             event: ChangeEvent to write.
 
         Raises:
-            NotifyError: If the file cannot be opened or written to.
+            NotifyError: If the file or its folder cannot be created or written to.
         """
         timestamp = event.timestamp.astimezone().strftime("%Y-%m-%d %H:%M:%S")
         lines = [f"\n[{timestamp}] [{event.watcher_name}] {event.summary}"]
         lines.extend(_change_text(change) for change in event.changes)
         try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
             with self._path.open("a", encoding=self._encoding) as stream:
                 stream.write("\n".join(lines) + "\n")
         except (OSError, UnicodeError) as err:

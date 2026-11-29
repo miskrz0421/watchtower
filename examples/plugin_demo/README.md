@@ -15,7 +15,7 @@ uv run watchtower check examples/plugin_demo/config.yaml     # one check; saves 
 uv run watchtower run examples/plugin_demo/config.yaml       # repeats every 10 min, Ctrl+C to stop
 ```
 
-The notifications land in `examples/plugin_demo/pr-notifications.txt`; snapshots and
+The notifications land in `.artifacts/pr-notifications.txt` (gitignored); snapshots and
 history go into `examples/plugin_demo/demo.db`. The first check only saves a
 baseline, so add a PR (or wait for a real one) and check again to see a notification.
 

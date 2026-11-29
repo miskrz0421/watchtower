@@ -25,11 +25,11 @@ watchers:
       title_field: title
       url_field: html_url
       text_field: body
-    interval: 5m
+    interval: 10m
     diff: { type: items }
     filters:
       - new_items
     notify:
       - { type: desktop }
       - type: file
-        path: examples/plugin_demo/pr-notifications.txt
+        path: .artifacts/pr-notifications.txt
