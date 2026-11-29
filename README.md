@@ -39,7 +39,7 @@ just coverage              # the tests with an HTML coverage report
 just format                # fix formatting and auto-fixable lint problems
 just lint                  # report lint problems
 just typecheck             # mypy
-just check                 # everything CI runs, tests with coverage (fails below 95%)
+just check                 # everything CI runs, tests with coverage (fails below 99%)
 # run
 just watchtower plugins    # the app; arguments are passed on
 just gui                   # the tray app on examples/config.yaml

@@ -248,6 +248,9 @@ PR that makes the decision.
     (`[group]`, which `just` shows), `.gitignore`, the CI steps and `examples/config.yaml`. The
     `dev` dependencies are split into `test`, `lint`, `types` and `extras`; `extras` refers to the
     project's own extras, so each version is written once.
+  - Note (M6, final): every stub is implemented, so the `raise NotImplementedError` exclusion is
+    gone, and the floor is raised to 99%. The final code is at 100% on Linux; the floor stays a
+    little under that, so a line only one system runs does not fail the other's CI.
 - Alternatives: a Makefile (needs tabs, awkward on Windows, built for files rather than
   commands); only `uv run ...` lines in the README (nothing keeps them up to date); a Python
   task runner such as poethepoet (one more dependency inside the project, less known); a 100%

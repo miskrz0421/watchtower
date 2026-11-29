@@ -79,10 +79,8 @@ source = ["watchtower"]
 data_file = ".artifacts/coverage/data"
 
 [tool.coverage.report]
-# Tests fail below this; raise it when coverage grows, never lower it.
-fail_under = 95
-# A stub waiting for its milestone is not code that tests could cover.
-exclude_also = ["raise NotImplementedError"]
+# Tests fail below this; raise it when coverage grows, never lower it (ADR-016).
+fail_under = 99
 show_missing = true
 skip_covered = true
 
