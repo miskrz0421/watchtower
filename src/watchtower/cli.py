@@ -8,7 +8,14 @@ import sys
 from functools import partial
 from pathlib import Path
 
-from watchtower import ChangeEvent, ConfigError, EventBus, WatchtowerError, list_plugins
+from watchtower import (
+    ChangeEvent,
+    ConfigError,
+    EventBus,
+    MissingDependencyError,
+    WatchtowerError,
+    list_plugins,
+)
 from watchtower.config import Config, load_config
 from watchtower.core import LoggingObserver, Scheduler, Watcher
 from watchtower.storage import HistoryRecorder, HistoryStore, SnapshotStore
@@ -215,20 +222,46 @@ def _report_command(args: argparse.Namespace) -> int:
         0 when the charts are saved.
 
     Raises:
-        WatchtowerError: If the config has no database or it cannot be read.
+        WatchtowerError: If the reports extra is missing, the config has no
+            database, or the history cannot be read.
     """
-    raise NotImplementedError
+    # Imported here, so the other commands work without the reports extra (ADR-003).
+    try:
+        from watchtower.reports import save_charts
+    except ImportError as err:
+        msg = (
+            "The report command requires pandas and matplotlib; "
+            "install them with `uv sync --extra reports`"
+        )
+        raise MissingDependencyError(msg) from err
+
+    config = load_config(args.config)
+    if config.database is None:
+        msg = f"Config file {args.config} has no 'database' key; reports need a database"
+        raise ConfigError(msg)
+
+    paths = save_charts(HistoryStore(config.database), args.out)
+    for path in paths:
+        print(path)
+    return 0
 
 
 def _plugins_command(args: argparse.Namespace) -> int:
     """Print the names of the registered plugins, by kind.
 
+    Given a config file, the plugins it lists under `plugins` are loaded first.
+
     Args:
-        args: Parsed arguments; the command takes none.
+        args: Parsed arguments with the optional `config` path.
 
     Returns:
         0.
+
+    Raises:
+        ConfigError: If the config file is invalid.
     """
+    if args.config is not None:
+        load_config(args.config)
     for kind, names in list_plugins().items():
         print(f"{kind}: {', '.join(names)}")
     return 0
@@ -268,6 +301,9 @@ def _build_parser() -> argparse.ArgumentParser:
     report_parser.set_defaults(handler=_report_command)
 
     plugins_parser = subparsers.add_parser("plugins", help="List the registered plugins")
+    plugins_parser.add_argument(
+        "config", type=Path, nargs="?", help="YAML config file whose plugins to load as well"
+    )
     plugins_parser.set_defaults(handler=_plugins_command)
     return parser
 

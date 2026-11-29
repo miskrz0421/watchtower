@@ -68,6 +68,11 @@ watchtower *args:
 gui config="examples/config.yaml":
     @uv run watchtower gui {{ config }}
 
+# Save history charts as PNG files, e.g. `just report` or `just report my-config.yaml --out charts`
+[group('run')]
+report config="examples/config.yaml" *args:
+    @uv run watchtower report {{ config }} {{ args }}
+
 # Serve the fake listings website for demos, e.g. `just serve --port 8001`
 [group('run')]
 serve *args:

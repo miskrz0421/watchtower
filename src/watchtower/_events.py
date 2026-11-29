@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from watchtower._models import ChangeEvent
 
@@ -99,7 +99,7 @@ class EventBus:
 
     def __init__(self) -> None:
         """Initialize an empty EventBus with no subscribers."""
-        self._subscribers: dict[type[Event], list[Callable[[Any], None]]] = defaultdict(list)
+        self._subscribers: dict[type[Event], list[Callable[..., None]]] = defaultdict(list)
 
     def subscribe(self, event_type: type[_T], handler: Callable[[_T], None]) -> None:
         """Register an event handler for a specific event class.
@@ -109,16 +109,6 @@ class EventBus:
             handler: Callable taking the event instance as its sole argument.
         """
         self._subscribers[event_type].append(handler)
-
-    def unsubscribe(self, event_type: type[_T], handler: Callable[[_T], None]) -> None:
-        """Unregister a previously subscribed event handler.
-
-        Args:
-            event_type: The event class type.
-            handler: The callable to remove.
-        """
-        if event_type in self._subscribers and handler in self._subscribers[event_type]:
-            self._subscribers[event_type].remove(handler)
 
     def publish(self, event: Event) -> None:
         """Dispatch an event synchronously to all registered subscribers.

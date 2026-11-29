@@ -664,3 +664,54 @@ PR that makes the decision.
 - Consequences: a new plugin gets its simple arguments checked by annotating them. Elements of lists
   and values in `*args` and `**kwargs` are not checked; if an annotation cannot be resolved at runtime,
   only the argument names and count are.
+
+## ADR-035: Plugin modules are listed in the config file
+- Status: accepted · M6
+- Context: a plugin registers itself when its module is imported, but nothing imported a user's own
+  module, so a new plugin could only be used from a Python script that imported it and then called
+  the CLI. Discovery through package entry points was left out (ADR-001).
+- Decision:
+  - The config file may have a `plugins` list. An entry ending in `.py` is a file, relative to the
+    config file like `database`; any other entry is the name of an importable module. The loader
+    imports them all before it builds the watchers.
+  - A file runs once per process, as the module `watchtower_plugin_<file name>`. Loading the config
+    again (Reload config) skips the files already loaded, so their plugins are not registered twice
+    (ADR-034), and loads the new ones. Two plugin files with the same name are a `ConfigError`.
+  - Whatever a plugin raises while it is imported becomes a `ConfigError` naming the entry, so the
+    CLI prints an `Error:` line instead of a traceback.
+  - `watchtower plugins CONFIG` loads the config's plugins before listing them.
+- Alternatives: entry points (the plugin has to be an installed package); a plugin folder scanned
+  at start (any file put there runs, even one the config does not use); a `--plugin` option on
+  every command (the config would not work without it).
+- Consequences: a config file can run code, so it has to be trusted like the plugin itself; it
+  already names the database and the webhooks. Editing a loaded plugin file needs a restart.
+
+## ADR-031: Report tables and what each number means
+- Status: accepted · M6
+- Context: `reports/_tables.py` turns the raw `HistoryStore` records into pandas tables for the
+  charts (ADR-027) and the CLI. Timestamps in SQLite are UTC, checks can fail at different stages,
+  and the `changes` table only stores changes that passed a watcher's filters.
+- Decision:
+  - `changes_per_week(history)` converts each stored UTC timestamp to the machine's **local
+    timezone** before bucketing by week (Monday `00:00` local date). Weeks are rows and watcher
+    names are columns, zero-filled for watchers with no changes in a given week; an empty history
+    returns an empty `DataFrame` with a `week` index.
+  - `failure_rate(history)` counts every recorded check in `checks` per watcher (`checks`, `failed`,
+    and `failure_rate = failed / checks` in `[0.0, 1.0]`). A failed check is a `CheckRecord` with
+    `ok=False`, which `Watcher.check_once` emits when fetching, parsing, diffing, or saving
+    snapshots raises (after `@retry` is exhausted, ADR-029). A check whose notifier fails still
+    counts as `ok=True` because the check itself succeeded; baseline and no-change runs also count
+    as `ok=True`. An empty history returns an empty `DataFrame` with columns `checks`, `failed`,
+    and `failure_rate` indexed by `watcher_name`.
+  - `price_trend(history, watcher_name, key)` reads `NEW` and `CHANGED` records for that item key
+    that have a non-null `price`, ignoring `REMOVED` records (which carry the last known item rather
+    than a new price observation), and returns `timestamp` (local time) and `price` sorted oldest
+    first. Because `HistoryRecorder` records only *reported* changes (ADR-006, ADR-021), a watcher
+    filtered with `new_items` will never record later price updates; tracking a price trend requires
+    a watcher whose filters let `changed` items through.
+- Alternatives: bucketing weeks in UTC (splits Sunday-evening local activity into the next or
+  previous week depending on the user's timezone); storing unfiltered prices in a separate table
+  (duplicates snapshot history and breaks the "history is what was reported" contract); treating
+  notifier errors as failed checks (would trigger backoff and disable a watcher when Discord is down).
+- Consequences: empty histories produce empty typed tables with predictable columns instead of
+  exceptions. Changing a watcher's filters changes which price points enter future reports.

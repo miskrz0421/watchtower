@@ -31,3 +31,13 @@ def test_registry_creates_file_source(tmp_path: Path) -> None:
     f.write_text("content", encoding="utf-8")
     file_src = create_source("file", path=f)
     assert isinstance(file_src, FileSource)
+
+
+def test_file_source_unreadable_encoding_raises_source_error(tmp_path: Path) -> None:
+    """Test FileSource raises SourceError when the file cannot be decoded."""
+    bad_file = tmp_path / "binary.bin"
+    bad_file.write_bytes(b"\xff\xfe\x00\x01")
+
+    source = FileSource(path=bad_file, encoding="utf-8")
+    with pytest.raises(SourceError, match="Failed to read file"):
+        source.fetch()

@@ -41,7 +41,8 @@ src/watchtower/
 ├── diffs/           _base (Strategy), _text, _items
 ├── filters/         _base (Specification + Composite: And/Or/Not), _builtin
 ├── notifiers/       _base (Adapter), _console, _discord, _desktop, _format (shared change formatting), _decorators
-├── config/          _loader (YAML loader), _intervals (interval parsing), _filters (filter builder)
+├── config/          _loader (YAML loader), _intervals (interval parsing), _filters (filter builder),
+│                    _plugins (plugin modules listed in the config)
 ├── core/            _watcher, _builder (Builder), _scheduler (Mediator), _clock, _logging_observer,
 │                    _states (State), _commands
 ├── reports/         _tables (pandas), _charts (matplotlib)
@@ -109,7 +110,7 @@ every watcher start again as `Active` (ADR-028).
 | Table | Contents | Written by | Read by |
 |---|---|---|---|
 | `snapshots` | Last snapshot per watcher (JSON) | SnapshotStore | Watcher on the next check / restart |
-| `changes` | One row per reported Change | HistoryRecorder | Changes tab, reports |
+| `changes` | One row per reported Change (filtered; `new_items` alone never logs later price updates) | HistoryRecorder | Changes tab, reports |
 | `checks` | One row per check: time, ok/error, duration | HistoryRecorder | Reports (uptime, failure rate) |
 
 Each thread opens its own connection (`sqlite3` connections must not be shared across threads).

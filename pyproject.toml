@@ -112,6 +112,7 @@ packages = ["watchtower"]
 mypy_path = "src"
 python_version = "3.12"
 strict = true
+untyped_calls_exclude = ["matplotlib.backends", "matplotlib.dates"]
 cache_dir = ".artifacts/mypy"
 
 [[tool.mypy.overrides]]

@@ -45,11 +45,6 @@ def test_event_bus_publish_and_subscribe() -> None:
     assert isinstance(received_checks[0], Event)
     assert received_checks[0].timestamp is not None
 
-    # Test unsubscribe
-    bus.unsubscribe(CheckCompleted, on_check)
-    bus.publish(check_event)
-    assert len(received_checks) == 1
-
 
 def test_event_bus_error_isolation(caplog: pytest.LogCaptureFixture) -> None:
     """Verify that a failing subscriber does not prevent other subscribers from running."""

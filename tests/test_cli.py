@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 import socket
+import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from textwrap import dedent
 
 import pytest
 
 from conftest import SAMPLE_LISTINGS, FakeListings
-from watchtower import EventBus
+from watchtower import Change, ChangeEvent, ChangeKind, EventBus, Item
 from watchtower.cli import main
 from watchtower.core import ReloadConfig, Scheduler
 from watchtower.storage import HistoryStore
@@ -78,6 +80,32 @@ def test_plugins_lists_every_kind(capsys: pytest.CaptureFixture[str]) -> None:
     assert "source: fake, file, json_api, rss, webpage" in out
     assert "differ: items, text" in out
     assert "notifier: console" in out
+
+
+@pytest.mark.usefixtures("forget_plugins")
+def test_plugins_lists_the_plugins_of_a_config(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that the plugins command given a config loads the plugin files it lists."""
+    plugin = tmp_path / "shout.py"
+    plugin.write_text(
+        dedent('''\
+            from watchtower import ChangeEvent, Notifier, register_notifier
+
+
+            @register_notifier("shout")
+            class ShoutNotifier(Notifier):
+                """Print nothing."""
+
+                def send(self, event: ChangeEvent) -> None:
+                    """Print nothing."""
+        '''),
+        encoding="utf-8",
+    )
+    config = _write_config(tmp_path, "plugins: [shout.py]\nwatchers: []\n")
+
+    assert main(["plugins", str(config)]) == 0
+    assert "shout" in capsys.readouterr().out
 
 
 def test_check_reports_missing_optional_dependency(
@@ -333,3 +361,71 @@ def test_check_server_down(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
 
     assert main(["check", str(config)]) == 1
     assert "Error: Cheap flats:" in capsys.readouterr().err
+
+
+def test_report_saves_charts_and_prints_paths(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that report writes PNG charts for the config's database and prints their paths."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    config = _file_config(tmp_path, watched)
+    history = HistoryStore(tmp_path / "watchtower.db")
+    history.record_changes(
+        ChangeEvent(
+            watcher_name="Flats",
+            timestamp=datetime(2026, 11, 15, 12, 0, tzinfo=UTC),
+            changes=(Change(kind=ChangeKind.NEW, item=Item(key="1", title="Flat", price=2800.0)),),
+            summary="1 change",
+        )
+    )
+    out_dir = tmp_path / "charts"
+
+    assert main(["report", str(config), "--out", str(out_dir)]) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert [Path(line).name for line in lines] == [
+        "changes.png",
+        "failure_rate.png",
+        "prices_Flats.png",
+    ]
+    for line in lines:
+        assert Path(line).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_report_without_database_is_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that report fails with an Error line when the config has no database."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    config = _file_config(tmp_path, watched, database=None)
+
+    assert main(["report", str(config)]) == 1
+    assert capsys.readouterr().err.startswith("Error:")
+
+
+def test_report_without_reports_extra_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that report prints an install hint instead of a traceback without the reports extra."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    config = _file_config(tmp_path, watched)
+    monkeypatch.setitem(sys.modules, "watchtower.reports", None)
+
+    assert main(["report", str(config)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error:")
+    assert "uv sync --extra reports" in err
+
+
+def test_report_unusable_database_is_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that report fails with an Error line when the database path cannot be opened."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    config = _file_config(tmp_path, watched, database="missing/watchtower.db")
+
+    assert main(["report", str(config)]) == 1
+    assert capsys.readouterr().err.startswith("Error:")

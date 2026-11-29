@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import yaml
 
@@ -20,17 +20,17 @@ from watchtower._registry import (
 )
 from watchtower.config._filters import build_filter
 from watchtower.config._intervals import parse_interval
+from watchtower.config._plugins import load_plugins
 from watchtower.core._builder import WatcherBuilder
 from watchtower.notifiers._base import Notifier
 from watchtower.notifiers._decorators import QuietHours, RateLimited
 
-_ALLOWED_TOP_LEVEL_KEYS = {"database", "watchers"}
+_ALLOWED_TOP_LEVEL_KEYS = {"database", "plugins", "watchers"}
 _ALLOWED_WATCHER_KEYS = {"name", "source", "diff", "interval", "filters", "notify"}
 _NOTIFIER_DECORATOR_KEYS = frozenset({"rate_limit", "quiet_hours", "send_alerts"})
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
-type _YamlMapping = dict[str, Any]
-type _WatcherConfigDict = dict[str, Any]
+type _YamlMapping = dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -208,11 +208,16 @@ def _wrap_notifier(watcher_name: str, notifier: Notifier, options: _YamlMapping)
     """
     msg_prefix = f"Watcher {watcher_name!r} key 'notify':"
     pass_send_alerts = False
+    send_alerts = False
     if "send_alerts" in options:
-        send_alerts = options["send_alerts"]
-        if not isinstance(send_alerts, bool):
-            msg = f"{msg_prefix} 'send_alerts' must be a boolean, got {type(send_alerts).__name__}"
+        raw_send_alerts = options["send_alerts"]
+        if not isinstance(raw_send_alerts, bool):
+            msg = (
+                f"{msg_prefix} 'send_alerts' must be a boolean, "
+                f"got {type(raw_send_alerts).__name__}"
+            )
             raise ConfigError(msg)
+        send_alerts = raw_send_alerts
         pass_send_alerts = True
 
     if "rate_limit" in options:
@@ -253,8 +258,19 @@ def _wrap_notifier(watcher_name: str, notifier: Notifier, options: _YamlMapping)
     return notifier
 
 
-def _watcher_name(entry: _WatcherConfigDict, seen_names: set[str]) -> str:
-    """Validate and return the watcher name, ensuring it is unique."""
+def _watcher_name(entry: _YamlMapping, seen_names: set[str]) -> str:
+    """Validate and return the watcher name, ensuring it is unique.
+
+    Args:
+        entry: Watcher configuration mapping.
+        seen_names: Set of already seen watcher names, updated in place.
+
+    Returns:
+        The validated watcher name.
+
+    Raises:
+        ConfigError: If the name is missing, empty, not a string, or duplicated.
+    """
     if "name" not in entry:
         msg = "Watcher entry missing required key 'name'"
         raise ConfigError(msg)
@@ -269,8 +285,16 @@ def _watcher_name(entry: _WatcherConfigDict, seen_names: set[str]) -> str:
     return name
 
 
-def _check_watcher_keys(name: str, entry: _WatcherConfigDict) -> None:
-    """Validate allowed keys and ensure required source and diff keys are present."""
+def _check_watcher_keys(name: str, entry: _YamlMapping) -> None:
+    """Validate allowed keys and ensure required source and diff keys are present.
+
+    Args:
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If an unknown key is present or 'source'/'diff' is missing.
+    """
     for key in entry:
         if key not in _ALLOWED_WATCHER_KEYS:
             msg = f"Watcher {name!r} has unknown key {key!r}"
@@ -283,8 +307,17 @@ def _check_watcher_keys(name: str, entry: _WatcherConfigDict) -> None:
         raise ConfigError(msg)
 
 
-def _add_interval(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) -> None:
-    """Configure check interval on the builder if specified."""
+def _add_interval(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> None:
+    """Configure check interval on the builder if specified.
+
+    Args:
+        builder: WatcherBuilder to configure.
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If the interval specification is invalid.
+    """
     if "interval" not in entry:
         return
     try:
@@ -294,8 +327,17 @@ def _add_interval(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict)
         raise ConfigError(msg) from err
 
 
-def _add_filters(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) -> None:
-    """Configure filter chain on the builder if specified."""
+def _add_filters(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> None:
+    """Configure filter chain on the builder if specified.
+
+    Args:
+        builder: WatcherBuilder to configure.
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If 'filters' is not a list or contains an invalid filter.
+    """
     if "filters" not in entry:
         return
     filters_raw = entry["filters"]
@@ -306,8 +348,17 @@ def _add_filters(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) 
         builder.only_if(build_filter(name, filter_entry))
 
 
-def _add_notifiers(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) -> None:
-    """Configure notifiers on the builder if specified."""
+def _add_notifiers(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> None:
+    """Configure notifiers on the builder if specified.
+
+    Args:
+        builder: WatcherBuilder to configure.
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If 'notify' is not a list or contains an invalid notifier.
+    """
     if "notify" not in entry:
         return
     notify_raw = entry["notify"]
@@ -365,9 +416,11 @@ def load_config(path: Path) -> Config:
     Sources, differs, notifiers and filters are created by name through the
     registry and handed to a WatcherBuilder, the same one the Python API uses
     (see ADR-018). `${NAME}` placeholders in any value are replaced from the
-    environment, so secrets stay out of the file (see ADR-010). Notify entries
-    may also carry the optional decorators of ADR-026. The file format is
-    described in ADR-017 and shown in `examples/config.yaml`.
+    environment, so secrets stay out of the file (see ADR-010). The modules
+    listed under `plugins` are imported first, so the watchers can use their
+    plugins (see ADR-035). Notify entries may also carry the optional
+    decorators of ADR-026. The file format is described in ADR-017 and shown
+    in `examples/config.yaml`.
 
     Args:
         path: Path to the YAML file.
@@ -377,8 +430,9 @@ def load_config(path: Path) -> Config:
 
     Raises:
         ConfigError: If the file is missing, is not valid YAML, lacks a
-            required key, names an unknown plugin, repeats a watcher name or
-            refers to an environment variable that is not set.
+            required key, names an unknown plugin, repeats a watcher name,
+            refers to an environment variable that is not set or lists a
+            plugin module that cannot be imported.
     """
     raw_config = _substitute_env_vars(_read_yaml(path))
     for key in raw_config:
@@ -386,6 +440,7 @@ def load_config(path: Path) -> Config:
             msg = f"Config file has unknown key {key!r}"
             raise ConfigError(msg)
 
+    load_plugins(raw_config.get("plugins", []), path.parent)
     database = _resolve_database(raw_config.get("database"), path.parent)
     if "watchers" not in raw_config:
         msg = f"Config file {path} lacks required key 'watchers'"
