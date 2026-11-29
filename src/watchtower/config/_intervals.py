@@ -16,7 +16,7 @@ _UNIT_MAP = {
 }
 
 
-def parse_interval(text: str) -> timedelta:
+def parse_interval(text: object) -> timedelta:
     """Convert interval text to a timedelta.
 
     The text is a whole number followed by a unit: `s` (seconds), `m`

@@ -150,7 +150,14 @@ class _CheckRow(TypedDict):
 
 
 def _record_to_row(record: ChangeRecord) -> _ChangeRow:
-    """Convert a ChangeRecord into a typed database row mapping."""
+    """Convert a ChangeRecord into a typed database row mapping.
+
+    Args:
+        record: ChangeRecord instance to serialize.
+
+    Returns:
+        Dictionary matching the `changes` table columns.
+    """
     return {
         "watcher_name": record.watcher_name,
         "timestamp": record.timestamp.isoformat(),

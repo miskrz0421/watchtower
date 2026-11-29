@@ -31,9 +31,17 @@ class HistoryRecorder:
         event_bus.subscribe(ChangeDetected, self._on_change_detected)
 
     def _on_check_completed(self, event: CheckCompleted) -> None:
-        """Record a completed check event in the store."""
+        """Record a completed check event in the store.
+
+        Args:
+            event: Completed check event emitted on the bus.
+        """
         self._store.record_check(event)
 
     def _on_change_detected(self, detected: ChangeDetected) -> None:
-        """Record detected changes in the store."""
+        """Record detected changes in the store.
+
+        Args:
+            detected: ChangeDetected event carrying the ChangeEvent.
+        """
         self._store.record_changes(detected.event)

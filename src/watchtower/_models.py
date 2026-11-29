@@ -43,7 +43,11 @@ class Item:
     published: datetime | None = None
 
     def __repr__(self) -> str:
-        """Return a compact, readable representation of the item."""
+        """Return a compact, readable representation of the item.
+
+        Returns:
+            String representation including key, title, and price if set.
+        """
         price_str = f", price={self.price}" if self.price is not None else ""
         return f"Item(key={self.key!r}, title={self.title!r}{price_str})"
 
@@ -149,7 +153,11 @@ class Change:
     diff_text: str | None = None
 
     def __repr__(self) -> str:
-        """Return a concise representation of the change."""
+        """Return a concise representation of the change.
+
+        Returns:
+            String representation of the change kind and payload.
+        """
         if self.kind == ChangeKind.TEXT:
             preview = (self.diff_text or "")[:30].replace("\n", " ")
             return f"Change(kind={self.kind.value}, diff_text={preview!r}...)"

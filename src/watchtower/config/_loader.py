@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import yaml
 
@@ -27,8 +27,7 @@ _ALLOWED_TOP_LEVEL_KEYS = {"database", "plugins", "watchers"}
 _ALLOWED_WATCHER_KEYS = {"name", "source", "diff", "interval", "filters", "notify"}
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
-type _YamlMapping = dict[str, Any]
-type _WatcherConfigDict = dict[str, Any]
+type _YamlMapping = dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -189,8 +188,19 @@ def _build_component[T](
         raise ConfigError(msg) from err
 
 
-def _watcher_name(entry: _WatcherConfigDict, seen_names: set[str]) -> str:
-    """Validate and return the watcher name, ensuring it is unique."""
+def _watcher_name(entry: _YamlMapping, seen_names: set[str]) -> str:
+    """Validate and return the watcher name, ensuring it is unique.
+
+    Args:
+        entry: Watcher configuration mapping.
+        seen_names: Set of already seen watcher names, updated in place.
+
+    Returns:
+        The validated watcher name.
+
+    Raises:
+        ConfigError: If the name is missing, empty, not a string, or duplicated.
+    """
     if "name" not in entry:
         msg = "Watcher entry missing required key 'name'"
         raise ConfigError(msg)
@@ -205,8 +215,16 @@ def _watcher_name(entry: _WatcherConfigDict, seen_names: set[str]) -> str:
     return name
 
 
-def _check_watcher_keys(name: str, entry: _WatcherConfigDict) -> None:
-    """Validate allowed keys and ensure required source and diff keys are present."""
+def _check_watcher_keys(name: str, entry: _YamlMapping) -> None:
+    """Validate allowed keys and ensure required source and diff keys are present.
+
+    Args:
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If an unknown key is present or 'source'/'diff' is missing.
+    """
     for key in entry:
         if key not in _ALLOWED_WATCHER_KEYS:
             msg = f"Watcher {name!r} has unknown key {key!r}"
@@ -219,8 +237,17 @@ def _check_watcher_keys(name: str, entry: _WatcherConfigDict) -> None:
         raise ConfigError(msg)
 
 
-def _add_interval(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) -> None:
-    """Configure check interval on the builder if specified."""
+def _add_interval(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> None:
+    """Configure check interval on the builder if specified.
+
+    Args:
+        builder: WatcherBuilder to configure.
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If the interval specification is invalid.
+    """
     if "interval" not in entry:
         return
     try:
@@ -230,8 +257,17 @@ def _add_interval(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict)
         raise ConfigError(msg) from err
 
 
-def _add_filters(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) -> None:
-    """Configure filter chain on the builder if specified."""
+def _add_filters(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> None:
+    """Configure filter chain on the builder if specified.
+
+    Args:
+        builder: WatcherBuilder to configure.
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If 'filters' is not a list or contains an invalid filter.
+    """
     if "filters" not in entry:
         return
     filters_raw = entry["filters"]
@@ -242,8 +278,17 @@ def _add_filters(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) 
         builder.only_if(build_filter(name, filter_entry))
 
 
-def _add_notifiers(builder: WatcherBuilder, name: str, entry: _WatcherConfigDict) -> None:
-    """Configure notifiers on the builder if specified."""
+def _add_notifiers(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> None:
+    """Configure notifiers on the builder if specified.
+
+    Args:
+        builder: WatcherBuilder to configure.
+        name: Name of the watcher for error messages.
+        entry: Watcher configuration mapping.
+
+    Raises:
+        ConfigError: If 'notify' is not a list or contains an invalid notifier.
+    """
     if "notify" not in entry:
         return
     notify_raw = entry["notify"]
