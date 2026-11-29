@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
+import matplotlib.dates as mdates
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, MaxNLocator
+from matplotlib.ticker import MaxNLocator
 
 from watchtower._errors import StorageError
-from watchtower._models import ChangeKind
-from watchtower.reports._tables import changes_per_week, failure_rate, price_trend
+from watchtower.reports._tables import (
+    changes_per_week,
+    failure_rate,
+    local_timestamp,
+    priced_records,
+)
 from watchtower.storage._history import HistoryStore
 
 _FIG_SIZE = (8.0, 4.5)
@@ -63,41 +67,52 @@ def _empty_figure(title: str, message: str = "No data yet") -> Figure:
     return fig
 
 
-class _PricedItem(NamedTuple):
-    """Priced item key paired with a disambiguated chart legend label."""
+class _PriceSeries(NamedTuple):
+    """Disambiguated item legend label paired with its oldest-first price points."""
 
-    key: str
     label: str
+    timestamps: list[pd.Timestamp]
+    prices: list[float]
 
 
-def _priced_items(history: HistoryStore, watcher_name: str) -> list[_PricedItem]:
-    """Collect item keys that have recorded prices for one watcher, with display labels.
+def _collect_price_series(history: HistoryStore, watcher_name: str) -> list[_PriceSeries]:
+    """Collect disambiguated items and oldest-first price points in one pass.
 
     Args:
         history: History to read.
         watcher_name: Watcher whose changes are inspected.
 
     Returns:
-        List of `_PricedItem` entries in first-seen order.
+        List of `_PriceSeries` entries in first-seen key order.
+
+    Raises:
+        StorageError: If the history cannot be read.
     """
     titles: dict[str, str] = {}
-    for record in history.changes(watcher_name):
-        if record.key is None or record.price is None or record.kind == ChangeKind.REMOVED:
-            continue
+    raw_points: dict[str, list[tuple[pd.Timestamp, int, float]]] = {}
+    for idx, record in enumerate(priced_records(history, watcher_name)):
         title = record.title.strip() if record.title is not None else ""
         titles[record.key] = title or record.key
+        raw_points.setdefault(record.key, []).append(
+            (local_timestamp(record.timestamp), idx, record.price)
+        )
 
     title_counts = Counter(titles.values())
-    return [
-        _PricedItem(
-            key=key,
-            label=f"{title} ({key})" if title_counts[title] > 1 else title,
+    series: list[_PriceSeries] = []
+    for key, title in titles.items():
+        label = f"{title} ({key})" if title_counts[title] > 1 else title
+        points = sorted(raw_points[key], key=lambda point: (point[0], point[1]))
+        series.append(
+            _PriceSeries(
+                label=label,
+                timestamps=[point[0] for point in points],
+                prices=[point[2] for point in points],
+            )
         )
-        for key, title in titles.items()
-    ]
+    return series
 
 
-def _watchers_with_prices(history: HistoryStore) -> list[str]:
+def watchers_with_prices(history: HistoryStore) -> list[str]:
     """Find sorted names of watchers that have at least one recorded price.
 
     Args:
@@ -105,13 +120,11 @@ def _watchers_with_prices(history: HistoryStore) -> list[str]:
 
     Returns:
         Sorted watcher names with price observations.
+
+    Raises:
+        StorageError: If the history cannot be read.
     """
-    watchers = {
-        record.watcher_name
-        for record in history.changes()
-        if record.key is not None and record.price is not None and record.kind != ChangeKind.REMOVED
-    }
-    return sorted(watchers)
+    return sorted({record.watcher_name for record in priced_records(history)})
 
 
 def _safe_filename_stem(name: str) -> str:
@@ -239,20 +252,6 @@ def failure_figure(history: HistoryStore) -> Figure:
     return fig
 
 
-def _format_timestamp(epoch_seconds: float, _pos: int | None) -> str:
-    """Format a local epoch timestamp for chart x-axis tick labels.
-
-    Args:
-        epoch_seconds: Seconds since the Unix epoch in local time.
-        _pos: Tick position supplied by matplotlib; unused.
-
-    Returns:
-        Two-line date and time label.
-    """
-    utc_dt = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=epoch_seconds)
-    return utc_dt.astimezone().strftime("%Y-%m-%d\n%H:%M")
-
-
 def price_figure(history: HistoryStore, watcher_name: str) -> Figure:
     """Draw the price of every item of one watcher over time.
 
@@ -266,22 +265,29 @@ def price_figure(history: HistoryStore, watcher_name: str) -> Figure:
     Raises:
         StorageError: If the history cannot be read.
     """
-    items = _priced_items(history, watcher_name)
-    if not items:
+    series = _collect_price_series(history, watcher_name)
+    if not series:
         return _empty_figure(f"Price trend: {watcher_name}", "No data yet (no prices)")
 
     fig, ax = _new_figure()
-    for item in items:
-        df = price_trend(history, watcher_name, item.key)
-        times = [pd.Timestamp(ts).to_pydatetime().timestamp() for ts in df["timestamp"]]
-        prices = [float(price) for price in df["price"]]
-        ax.plot(times, prices, marker="o", label=item.label)
+    all_times: list[pd.Timestamp] = []
+    for entry in series:
+        ax.plot(pd.Series(entry.timestamps), entry.prices, marker="o", label=entry.label)
+        all_times.extend(entry.timestamps)
 
+    if min(all_times) == max(all_times):
+        only_time = all_times[0]
+        ax.set_xlim(
+            float(mdates.date2num(only_time - pd.Timedelta(days=1))),
+            float(mdates.date2num(only_time + pd.Timedelta(days=1))),
+        )
+
+    locator = mdates.AutoDateLocator()
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
     ax.set_title(f"Price trend: {watcher_name}")
     ax.set_xlabel("Time")
     ax.set_ylabel("Price")
-    ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
-    ax.xaxis.set_major_formatter(FuncFormatter(_format_timestamp))
     ax.legend()
     return fig
 
@@ -304,7 +310,7 @@ def save_charts(history: HistoryStore, out_dir: Path) -> list[Path]:
         ("failure_rate.png", failure_figure(history)),
     ]
     used_stems: set[str] = set()
-    for watcher_name in _watchers_with_prices(history):
+    for watcher_name in watchers_with_prices(history):
         filename = _unique_price_filename(watcher_name, used_stems)
         figures.append((filename, price_figure(history, watcher_name)))
 

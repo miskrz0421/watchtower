@@ -16,73 +16,31 @@ from PySide6.QtWidgets import (
 )
 
 from watchtower._errors import StorageError
-from watchtower.reports import changes_figure, failure_figure, price_figure
+from watchtower.reports import (
+    changes_figure,
+    failure_figure,
+    price_figure,
+    watchers_with_prices,
+)
 from watchtower.storage._history import HistoryStore
 
 _CHART_MIN_HEIGHT = 280
-_EMPTY_FIG_SIZE = (8.0, 4.5)
 _NO_DATABASE_MESSAGE = "No database configured — add 'database' to your config to view reports."
 
 
-def _no_watcher_price_figure() -> Figure:
-    """Create a placeholder price chart when the history has no watchers yet.
-
-    Returns:
-        Standalone placeholder figure explaining that there is no data yet.
-    """
-    fig = Figure(figsize=_EMPTY_FIG_SIZE, layout="constrained")
-    ax = fig.add_subplot(1, 1, 1)
-    ax.set_title("Price trend")
-    ax.text(0.5, 0.5, "No data yet", ha="center", va="center", transform=ax.transAxes)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    return fig
-
-
-def _watcher_names(history: HistoryStore) -> list[str]:
-    """Return sorted watcher names recorded in history changes or checks.
+def _make_canvas(figure: Figure) -> FigureCanvasQTAgg:
+    """Create a resizable Qt canvas displaying `figure`.
 
     Args:
-        history: History to read.
+        figure: Matplotlib figure to render.
 
     Returns:
-        Sorted list of distinct watcher names.
-
-    Raises:
-        StorageError: If the history cannot be read.
+        Configured `FigureCanvasQTAgg` widget.
     """
-    names = {record.watcher_name for record in history.changes()}
-    names.update(record.watcher_name for record in history.checks())
-    return sorted(names)
-
-
-def _new_canvas() -> FigureCanvasQTAgg:
-    """Create a resizable Qt canvas holding an empty initial figure.
-
-    Returns:
-        A configured `FigureCanvasQTAgg` widget.
-    """
-    canvas = FigureCanvasQTAgg(Figure(figsize=_EMPTY_FIG_SIZE))
+    canvas = FigureCanvasQTAgg(figure)
     canvas.setMinimumHeight(_CHART_MIN_HEIGHT)
     canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding)
     return canvas
-
-
-def _set_canvas_figure(canvas: FigureCanvasQTAgg, figure: Figure) -> None:
-    """Replace the figure displayed on a Qt canvas and redraw it.
-
-    Args:
-        canvas: Target Qt canvas widget.
-        figure: New matplotlib figure to display.
-    """
-    dpi = canvas.figure.dpi
-    figure.set_dpi(dpi)
-    width, height = canvas.get_width_height()
-    if width > 0 and height > 0:
-        figure.set_size_inches(width / dpi, height / dpi, forward=False)
-    figure.set_canvas(canvas)
-    canvas.figure = figure
-    canvas.draw()
 
 
 class ReportsTab(QWidget):
@@ -122,13 +80,10 @@ class ReportsTab(QWidget):
         self._charts_area = QScrollArea(self)
         self._charts_area.setWidgetResizable(True)
         charts_container = QWidget(self._charts_area)
-        charts_layout = QVBoxLayout(charts_container)
-        self._changes_canvas = _new_canvas()
-        self._failure_canvas = _new_canvas()
-        self._price_canvas = _new_canvas()
-        charts_layout.addWidget(self._changes_canvas)
-        charts_layout.addWidget(self._failure_canvas)
-        charts_layout.addWidget(self._price_canvas)
+        self._charts_layout = QVBoxLayout(charts_container)
+        self._changes_canvas: FigureCanvasQTAgg | None = None
+        self._failure_canvas: FigureCanvasQTAgg | None = None
+        self._price_canvas: FigureCanvasQTAgg | None = None
         self._charts_area.setWidget(charts_container)
         layout.addWidget(self._charts_area)
 
@@ -143,30 +98,55 @@ class ReportsTab(QWidget):
             return
 
         try:
-            names = _watcher_names(self._history)
+            names = watchers_with_prices(self._history)
             previous = self._watcher_picker.currentText()
             selected = previous if previous in names else (names[0] if names else "")
             changes_fig = changes_figure(self._history)
             failure_fig = failure_figure(self._history)
-            price_fig = (
-                price_figure(self._history, selected) if selected else _no_watcher_price_figure()
-            )
+            price_fig = price_figure(self._history, selected) if selected else None
         except StorageError as err:
             self._watcher_picker.setEnabled(False)
             self._show_message(f"Could not load reports: {err}")
             return
 
         self._update_watcher_picker(names, selected)
-        _set_canvas_figure(self._changes_canvas, changes_fig)
-        _set_canvas_figure(self._failure_canvas, failure_fig)
-        _set_canvas_figure(self._price_canvas, price_fig)
+        self._changes_canvas = self._set_canvas(self._changes_canvas, changes_fig)
+        self._failure_canvas = self._set_canvas(self._failure_canvas, failure_fig)
+        self._price_canvas = self._set_canvas(self._price_canvas, price_fig)
         self._show_charts()
+
+    def _set_canvas(
+        self, current: FigureCanvasQTAgg | None, figure: Figure | None
+    ) -> FigureCanvasQTAgg | None:
+        """Insert, replace, or remove one chart canvas in the charts layout.
+
+        Args:
+            current: Existing canvas widget, or None if not yet added.
+            figure: New matplotlib figure to display, or None to remove the canvas.
+
+        Returns:
+            The active canvas widget, or None if removed.
+        """
+        if figure is None:
+            if current is not None:
+                self._charts_layout.removeWidget(current)
+                current.setParent(None)
+                current.deleteLater()
+            return None
+        replacement = _make_canvas(figure)
+        if current is None:
+            self._charts_layout.addWidget(replacement)
+            return replacement
+        self._charts_layout.replaceWidget(current, replacement)
+        current.setParent(None)
+        current.deleteLater()
+        return replacement
 
     def _update_watcher_picker(self, names: list[str], selected: str) -> None:
         """Replace picker items with `names` and select `selected`.
 
         Args:
-            names: Sorted watcher names from history.
+            names: Sorted watcher names with recorded prices.
             selected: Watcher name to select after updating the items.
         """
         self._watcher_picker.blockSignals(True)
@@ -192,7 +172,7 @@ class ReportsTab(QWidget):
         except StorageError as err:
             self._show_message(f"Could not load reports: {err}")
             return
-        _set_canvas_figure(self._price_canvas, fig)
+        self._price_canvas = self._set_canvas(self._price_canvas, fig)
         self._show_charts()
 
     def _show_message(self, text: str) -> None:

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import matplotlib.dates as mdates
 import pytest
 from matplotlib.figure import Figure
 
@@ -167,7 +168,69 @@ def test_price_figure_draws_lines_and_disambiguates_duplicate_titles(
 
     fig.savefig(io.BytesIO(), format="png")
     x_labels = [tick.get_text() for tick in ax.get_xticklabels() if tick.get_text()]
-    assert any("-" in label and ":" in label for label in x_labels)
+    assert len(x_labels) >= 2
+    assert any("Nov-" in label for label in x_labels)
+    assert any(":" in label for label in x_labels)
+
+
+def test_price_figure_single_point_uses_two_day_window(history: HistoryStore) -> None:
+    """A single price observation gets a bounded two-day x-axis window instead of years."""
+    ts = datetime(2026, 11, 22, 22, 34, 10, tzinfo=UTC)
+    _record_change(
+        history,
+        "flats",
+        ts,
+        "k1",
+        title="Studio",
+        kind=ChangeKind.CHANGED,
+        price=2800.0,
+        old_price=3000.0,
+    )
+
+    fig = price_figure(history, "flats")
+    ax = fig.axes[0]
+    fig.savefig(io.BytesIO(), format="png")
+
+    x_min, x_max = ax.get_xlim()
+    assert x_max - x_min == pytest.approx(2.0)
+    expected_center = mdates.date2num(ts.astimezone().replace(tzinfo=None))
+    assert (x_min + x_max) / 2 == pytest.approx(expected_center)
+    x_labels = [tick.get_text() for tick in ax.get_xticklabels() if tick.get_text()]
+    assert len(set(x_labels)) >= 2
+
+
+def test_price_figure_seconds_apart_shows_distinct_ticks(history: HistoryStore) -> None:
+    """Price points only seconds apart produce distinct readable tick labels."""
+    base = datetime(2026, 11, 22, 22, 34, 0, tzinfo=UTC)
+    _record_change(history, "flats", base, "k1", title="Studio", price=3000.0)
+    _record_change(
+        history,
+        "flats",
+        base + timedelta(seconds=15),
+        "k1",
+        title="Studio",
+        kind=ChangeKind.CHANGED,
+        price=2900.0,
+        old_price=3000.0,
+    )
+    _record_change(
+        history,
+        "flats",
+        base + timedelta(seconds=30),
+        "k1",
+        title="Studio",
+        kind=ChangeKind.CHANGED,
+        price=2800.0,
+        old_price=2900.0,
+    )
+
+    fig = price_figure(history, "flats")
+    ax = fig.axes[0]
+    fig.savefig(io.BytesIO(), format="png")
+
+    x_labels = [tick.get_text() for tick in ax.get_xticklabels() if tick.get_text()]
+    assert len(set(x_labels)) >= 2
+    assert ax.xaxis.get_offset_text().get_text() != ""
 
 
 def test_save_charts_empty_history_creates_directory_and_pngs(

@@ -48,9 +48,20 @@ def _visible_messages(tab: ReportsTab) -> list[str]:
 
 
 def _canvases(tab: ReportsTab) -> list[FigureCanvasQTAgg]:
-    """Return the three matplotlib canvases in display order."""
-    canvases = tab.findChildren(FigureCanvasQTAgg)
-    assert len(canvases) == 3
+    """Return the active matplotlib canvases in layout order."""
+    scroll = tab.findChild(QScrollArea)
+    assert scroll is not None
+    container = scroll.widget()
+    assert container is not None
+    layout = container.layout()
+    assert layout is not None
+    canvases: list[FigureCanvasQTAgg] = []
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        assert item is not None
+        widget = item.widget()
+        if isinstance(widget, FigureCanvasQTAgg):
+            canvases.append(widget)
     return canvases
 
 
@@ -84,7 +95,7 @@ def test_tab_without_history_shows_message(qtbot: QtBot) -> None:
 
 
 def test_tab_with_empty_history_renders_placeholders(qtbot: QtBot, tmp_path: Path) -> None:
-    """ReportsTab renders three placeholder charts when the history database is empty."""
+    """ReportsTab renders summary placeholders and omits the price chart when empty."""
     history = HistoryStore(tmp_path / "history.db")
     tab = ReportsTab(history)
     qtbot.addWidget(tab)
@@ -94,21 +105,25 @@ def test_tab_with_empty_history_renders_placeholders(qtbot: QtBot, tmp_path: Pat
     assert not picker.isEnabled()
     assert _refresh_button(tab).isEnabled()
 
-    changes_canvas, failure_canvas, price_canvas = _canvases(tab)
+    canvases = _canvases(tab)
+    assert len(canvases) == 2
+    changes_canvas, failure_canvas = canvases
     assert changes_canvas.figure.axes[0].get_title() == "Changes per week"
     assert failure_canvas.figure.axes[0].get_title() == "Check failure rate"
-    assert price_canvas.figure.axes[0].get_title() == "Price trend"
-    for canvas in (changes_canvas, failure_canvas, price_canvas):
+    for canvas in (changes_canvas, failure_canvas):
         texts = [text.get_text() for text in canvas.figure.axes[0].texts]
         assert "No data yet" in texts
 
 
-def test_picker_lists_watchers_and_choosing_one_changes_chart(qtbot: QtBot, tmp_path: Path) -> None:
-    """Watcher picker lists watchers from history and switching it updates the price chart."""
+def test_picker_lists_priced_watchers_and_choosing_one_changes_chart(
+    qtbot: QtBot, tmp_path: Path
+) -> None:
+    """Picker lists only watchers with prices and switching it updates the price chart."""
     history = HistoryStore(tmp_path / "history.db")
     t1 = datetime(2026, 11, 15, 10, 0, tzinfo=UTC)
     _record_change(history, "flats", t1, "f1", title="Studio", price=2500.0)
     _record_change(history, "laptops", t1, "l1", title="ThinkPad", price=4200.0)
+    _record_change(history, "news", t1, "n1", title="Headline", price=None)
     history.record_check(
         CheckCompleted(watcher_name="status", timestamp=t1, duration_seconds=0.1, ok=True)
     )
@@ -118,26 +133,23 @@ def test_picker_lists_watchers_and_choosing_one_changes_chart(qtbot: QtBot, tmp_
     tab.show()
 
     picker = _watcher_picker(tab)
-    assert [picker.itemText(i) for i in range(picker.count())] == ["flats", "laptops", "status"]
+    assert [picker.itemText(i) for i in range(picker.count())] == ["flats", "laptops"]
     assert picker.currentText() == "flats"
 
     _, _, price_canvas = _canvases(tab)
+    assert not price_canvas.isHidden()
     assert price_canvas.figure.axes[0].get_title() == "Price trend: flats"
 
     picker.setCurrentText("laptops")
+    _, _, price_canvas = _canvases(tab)
     assert price_canvas.figure.axes[0].get_title() == "Price trend: laptops"
     legend = price_canvas.figure.axes[0].get_legend()
     assert legend is not None
     assert [text.get_text() for text in legend.get_texts()] == ["ThinkPad"]
 
-    picker.setCurrentText("status")
-    assert price_canvas.figure.axes[0].get_title() == "Price trend: status"
-    assert "No data yet (no prices)" in [
-        text.get_text() for text in price_canvas.figure.axes[0].texts
-    ]
-
     picker.setCurrentIndex(-1)
-    assert price_canvas.figure.axes[0].get_title() == "Price trend: status"
+    _, _, price_canvas = _canvases(tab)
+    assert price_canvas.figure.axes[0].get_title() == "Price trend: laptops"
 
 
 def test_refresh_shows_new_rows_and_preserves_selection(qtbot: QtBot, tmp_path: Path) -> None:
@@ -155,7 +167,7 @@ def test_refresh_shows_new_rows_and_preserves_selection(qtbot: QtBot, tmp_path: 
     picker = _watcher_picker(tab)
     assert [picker.itemText(i) for i in range(picker.count())] == ["flats"]
 
-    changes_canvas, failure_canvas, price_canvas = _canvases(tab)
+    _, _, price_canvas = _canvases(tab)
     assert len(price_canvas.figure.axes[0].lines[0].get_ydata()) == 1
 
     t2 = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
@@ -171,11 +183,36 @@ def test_refresh_shows_new_rows_and_preserves_selection(qtbot: QtBot, tmp_path: 
 
     assert [picker.itemText(i) for i in range(picker.count())] == ["bikes", "flats"]
     assert picker.currentText() == "flats"
+    changes_canvas, failure_canvas, price_canvas = _canvases(tab)
     assert len(price_canvas.figure.axes[0].lines[0].get_ydata()) == 2
     assert "1/2" in [text.get_text() for text in failure_canvas.figure.axes[0].texts]
     legend = changes_canvas.figure.axes[0].get_legend()
     assert legend is not None
     assert [text.get_text() for text in legend.get_texts()] == ["bikes", "flats"]
+
+
+def test_refresh_reveals_price_chart_when_first_price_arrives(qtbot: QtBot, tmp_path: Path) -> None:
+    """Clicking Refresh adds the price canvas once a price exists and removes it if cleared."""
+    db_path = tmp_path / "history.db"
+    history = HistoryStore(db_path)
+    t1 = datetime(2026, 11, 15, 10, 0, tzinfo=UTC)
+    _record_change(history, "news", t1, "n1", title="Headline", price=None)
+
+    tab = ReportsTab(history)
+    qtbot.addWidget(tab)
+    assert len(_canvases(tab)) == 2
+
+    _record_change(history, "flats", t1, "f1", title="Studio", price=2500.0)
+    qtbot.mouseClick(_refresh_button(tab), Qt.MouseButton.LeftButton)
+
+    canvases = _canvases(tab)
+    assert len(canvases) == 3
+    assert canvases[2].figure.axes[0].get_title() == "Price trend: flats"
+
+    db_path.unlink()
+    HistoryStore(db_path)
+    qtbot.mouseClick(_refresh_button(tab), Qt.MouseButton.LeftButton)
+    assert len(_canvases(tab)) == 2
 
 
 def test_storage_error_on_init_shows_message_and_recovers_on_refresh(

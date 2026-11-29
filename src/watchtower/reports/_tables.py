@@ -3,12 +3,63 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 import pandas as pd
 
 from watchtower._models import ChangeKind
 from watchtower.storage._history import HistoryStore
+
+
+class PricedRecord(NamedTuple):
+    """A reported change guaranteed to carry a non-null item key and price."""
+
+    watcher_name: str
+    timestamp: datetime
+    key: str
+    title: str | None
+    price: float
+
+
+def priced_records(
+    history: HistoryStore, watcher_name: str | None = None
+) -> Iterator[PricedRecord]:
+    """Yield reported changes that carry a usable item key and price.
+
+    Args:
+        history: History to read.
+        watcher_name: Only this watcher's changes; None means all watchers.
+
+    Yields:
+        `PricedRecord` entries for `NEW` and `CHANGED` changes with a key and price.
+
+    Raises:
+        StorageError: If the history cannot be read.
+    """
+    for record in history.changes(watcher_name):
+        if record.key is None or record.price is None or record.kind == ChangeKind.REMOVED:
+            continue
+        yield PricedRecord(
+            watcher_name=record.watcher_name,
+            timestamp=record.timestamp,
+            key=record.key,
+            title=record.title,
+            price=float(record.price),
+        )
+
+
+def local_timestamp(timestamp: datetime) -> pd.Timestamp:
+    """Convert a stored timestamp to a timezone-naive local pandas Timestamp.
+
+    Args:
+        timestamp: Timestamp read from history; naive values are treated as UTC.
+
+    Returns:
+        Naive pandas Timestamp in the local timezone.
+    """
+    return pd.Timestamp(_to_local(timestamp).replace(tzinfo=None))
 
 
 def _to_local(timestamp: datetime) -> datetime:
@@ -119,11 +170,10 @@ def price_trend(history: HistoryStore, watcher_name: str, key: str) -> pd.DataFr
         StorageError: If the history cannot be read.
     """
     points: list[tuple[pd.Timestamp, int, float]] = []
-    for idx, record in enumerate(history.changes(watcher_name)):
-        if record.key != key or record.price is None or record.kind == ChangeKind.REMOVED:
+    for idx, record in enumerate(priced_records(history, watcher_name)):
+        if record.key != key:
             continue
-        local_ts = pd.Timestamp(_to_local(record.timestamp).replace(tzinfo=None))
-        points.append((local_ts, idx, float(record.price)))
+        points.append((local_timestamp(record.timestamp), idx, record.price))
 
     points.sort(key=lambda point: (point[0], point[1]))
     timestamps = [point[0] for point in points]

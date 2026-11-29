@@ -4,7 +4,13 @@ Needs the `reports` extra (pandas, matplotlib); the core never imports this
 package (see ADR-003).
 """
 
-from watchtower.reports._charts import changes_figure, failure_figure, price_figure, save_charts
+from watchtower.reports._charts import (
+    changes_figure,
+    failure_figure,
+    price_figure,
+    save_charts,
+    watchers_with_prices,
+)
 from watchtower.reports._tables import changes_per_week, failure_rate, price_trend
 
 __all__ = [
@@ -15,4 +21,5 @@ __all__ = [
     "price_figure",
     "price_trend",
     "save_charts",
+    "watchers_with_prices",
 ]
