@@ -1,0 +1,35 @@
+# Plugin demo: a custom file notifier watching GitHub pull requests.
+#
+#   uv run watchtower check examples/plugin_demo/config.yaml   # one check (saves a baseline)
+#   uv run watchtower run examples/plugin_demo/config.yaml     # every 10 minutes, Ctrl+C to stop
+#
+# Run these from the repository root: the file notifier's `path`, like any
+# other plugin argument, is relative to the working directory.
+
+plugins:
+  - file_notifier.py
+
+# Snapshots and history live next to this config. The first check only saves
+# a baseline, so new pull requests are reported from the second check on.
+database: demo.db
+
+watchers:
+  - name: New PRs
+    source:
+      type: json_api
+      # The pulls endpoint returns a top-level JSON list of pull requests,
+      # so no items_path is needed. GitHub ids are numbers; json_api turns
+      # them into strings for the item keys.
+      url: "https://api.github.com/repos/Marvisak/VIctory/pulls"
+      key_field: id
+      title_field: title
+      url_field: html_url
+      text_field: body
+    interval: 10m
+    diff: { type: items }
+    filters:
+      - new_items
+    notify:
+      - { type: desktop }
+      - type: file
+        path: .artifacts/pr-notifications.txt
