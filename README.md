@@ -97,7 +97,8 @@ config and quits. The window has four tabs:
   config. Stop the server and press Check now: the watcher backs off, and after five failed checks
   in a row it is disabled and its notifiers are told.
 - **Changes**: every reported change from the history, newest first, with its details.
-- **Reports**: the charts of `watchtower report` for the chosen watcher, with Refresh.
+- **Reports**: the charts of `watchtower report`; a picker chooses whose price chart is shown,
+  and Refresh reads the history again.
 - **Log**: Watchtower's own log lines.
 
 The engine runs in its own thread, so the window never waits for the network (ADR-024).

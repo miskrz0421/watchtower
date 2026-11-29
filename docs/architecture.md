@@ -83,7 +83,7 @@ These are the contracts between the packages. A change to one needs an entry in
 |---|---|---|
 | `CheckCompleted` | After every check (success or failure), with duration | HistoryRecorder, LoggingObserver, GUI |
 | `ChangeDetected` | A ChangeEvent passed the filters | HistoryRecorder, LoggingObserver, GUI Changes tab |
-| `FetchFailed` | A source raised after retries | EngineBridge (`fetch_failed` signal) |
+| `FetchFailed` | A check failed (after the retries of an HTTP source), with the error | Observers that only care about failures; `CheckCompleted` carries the same error |
 | `WatcherStateChanged` | State machine transition (published by the Scheduler) | LoggingObserver, GUI Watchers tab, tray icon |
 | `ConfigReloaded` | The scheduler replaced the watchers after a `ReloadConfig` | LoggingObserver, GUI Watchers tab, tray icon |
 

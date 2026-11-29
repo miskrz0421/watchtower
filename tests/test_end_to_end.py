@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
-from typing import Any
 
 import httpx
 import pytest
@@ -127,7 +126,7 @@ def _state(scheduler: Scheduler) -> WatcherState:
     return status.state
 
 
-def _flat(flat_id: str, title: str, price: int) -> dict[str, Any]:
+def _flat(flat_id: str, title: str, price: int) -> dict[str, object]:
     """Return a listing for the fake website."""
     return {"id": flat_id, "title": title, "price": price, "description": ""}
 

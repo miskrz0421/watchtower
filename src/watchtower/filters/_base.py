@@ -77,7 +77,8 @@ class And(Filter):
             ValueError: If no filters are given.
         """
         if len(filters) == 0:
-            raise ValueError("At least one filter is required.")
+            msg = "At least one filter is required."
+            raise ValueError(msg)
         self._filters = filters
 
     def matches(self, change: Change) -> bool:
@@ -109,7 +110,8 @@ class Or(Filter):
             ValueError: If no filters are given.
         """
         if len(filters) == 0:
-            raise ValueError("At least one filter is required.")
+            msg = "At least one filter is required."
+            raise ValueError(msg)
         self._filters = filters
 
     def matches(self, change: Change) -> bool:

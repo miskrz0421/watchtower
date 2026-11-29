@@ -41,7 +41,14 @@ def test_text_diff_computes_unified_diff() -> None:
 
 
 def test_registry_creates_text_differ() -> None:
-    """Test instantiating TextDiff from the plugin registry."""
+    """Test that a TextDiff from the registry shows the requested number of context lines."""
+    old = Snapshot(raw_text="".join(f"line {number}\n" for number in range(1, 13)))
+    new = Snapshot(raw_text=old.raw_text.replace("line 7\n", "line seven\n"))
+
     differ = create_differ("text", context_lines=5)
+    [change] = differ.diff(old, new)
+
     assert isinstance(differ, TextDiff)
-    assert differ.context_lines == 5
+    assert change.diff_text is not None
+    assert " line 2\n" in change.diff_text
+    assert "line 1\n" not in change.diff_text

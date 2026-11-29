@@ -521,6 +521,9 @@ PR that makes the decision.
   way. How long a notification stays on screen is up to the OS notification server: after a
   one-shot `watchtower check` it may disappear at once, so use `watchtower run` or the tray app.
   Messages are cut to 2000 characters (Windows rejects toasts over about 30 KB).
+- Note (M6): the bridge no longer has a `fetch_failed` signal. No tab used it, and
+  `check_completed` carries the same error. Its signals are `check_completed`, `change_detected`,
+  `state_changed`, `config_reloaded` (ADR-028) and `line_logged` (ADR-032).
 
 ## ADR-025: Diff text storage in history
 - Status: accepted · M5

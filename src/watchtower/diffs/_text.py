@@ -19,7 +19,7 @@ class TextDiff(Differ):
         Args:
             context_lines: Number of surrounding context lines in unified diff.
         """
-        self.context_lines = context_lines
+        self._context_lines = context_lines
 
     def diff(self, old: Snapshot | None, new: Snapshot) -> list[Change]:
         """Compute textual unified diff between old and new snapshot texts.
@@ -43,7 +43,7 @@ class TextDiff(Differ):
                 new.raw_text.splitlines(keepends=True),
                 fromfile="previous",
                 tofile="current",
-                n=self.context_lines,
+                n=self._context_lines,
             )
         )
 

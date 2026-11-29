@@ -8,7 +8,6 @@ import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -19,7 +18,7 @@ from watchtower.core import Scheduler
 from watchtower.sources import PoliteTransport, _http
 from watchtower.storage import HistoryStore
 
-SAMPLE_LISTINGS: list[dict[str, Any]] = [
+SAMPLE_LISTINGS: list[dict[str, object]] = [
     {"id": "1", "title": "Flat Stare Miasto", "price": 3500, "description": "Two rooms."},
     {"id": "2", "title": "Studio <Kazimierz> & co", "price": 2400, "description": ""},
 ]
@@ -32,7 +31,7 @@ class FakeListings:
     base_url: str
     data_path: Path
 
-    def write(self, listings: list[dict[str, Any]]) -> None:
+    def write(self, listings: list[dict[str, object]]) -> None:
         """Replace the listings the server returns from the next request on."""
         self.data_path.write_text(json.dumps(listings), encoding="utf-8")
 

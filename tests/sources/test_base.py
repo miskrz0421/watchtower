@@ -64,10 +64,7 @@ def test_source_template_method() -> None:
 
 
 def test_source_template_method_exception_wrapping() -> None:
-    """Test that unexpected exceptions during fetch or parse are wrapped.
-
-    Ensures they are wrapped in SourceError / ParseError.
-    """
+    """Test that unexpected exceptions in fetch or parse become SourceError or ParseError."""
     with pytest.raises(SourceError, match="Failed to fetch data"):
         FailingFetchSource().snapshot()
 

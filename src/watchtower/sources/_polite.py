@@ -136,7 +136,8 @@ class PoliteTransport(httpx.BaseTransport):
             ValueError: If min_delay is negative.
         """
         if min_delay < 0:
-            raise ValueError("min_delay must not be negative")
+            msg = "min_delay must not be negative"
+            raise ValueError(msg)
         self._inner = inner
         self._min_delay = min_delay
         self._now = now

@@ -22,6 +22,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TypedDict
 
+# BaseHTTPRequestHandler's own arguments, passed on to it unchanged.
+type _HandlerArg = Any
+
 _DEFAULT_HOST = "127.0.0.1"
 _DEFAULT_PORT = 8000
 _DEFAULT_DATA_PATH = Path(__file__).with_name("listings.json")
@@ -69,7 +72,7 @@ def load_listings(path: Path) -> list[Listing]:
     return [_to_listing(entry) for entry in data]
 
 
-def _to_listing(entry: dict[str, Any]) -> Listing:
+def _to_listing(entry: object) -> Listing:
     """Check one JSON entry and convert it to a Listing.
 
     Args:
@@ -79,8 +82,11 @@ def _to_listing(entry: dict[str, Any]) -> Listing:
         The entry as a Listing.
 
     Raises:
-        ValueError: If a field is missing or has the wrong type.
+        ValueError: If the entry is not an object, or a field is missing or has the wrong type.
     """
+    if not isinstance(entry, dict):
+        msg = f"Invalid listing {entry!r}: not a JSON object"
+        raise ValueError(msg)
     try:
         return Listing(
             id=str(entry["id"]),
@@ -210,7 +216,7 @@ def render_rss(listings: list[Listing], base_url: str) -> str:
 class ListingsHandler(BaseHTTPRequestHandler):
     """Answers GET requests from the current contents of the data file."""
 
-    def __init__(self, *args: Any, data_path: Path, **kwargs: Any) -> None:
+    def __init__(self, *args: _HandlerArg, data_path: Path, **kwargs: _HandlerArg) -> None:
         """Remember the data file, then let the base class handle the request.
 
         The base constructor handles the request immediately, so `data_path`

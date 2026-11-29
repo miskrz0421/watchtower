@@ -27,10 +27,7 @@ def test_new_items_created_via_registry_without_arguments() -> None:
 
 
 def test_price_below_created_with_positional_argument() -> None:
-    """Test that PriceBelow is created via create_filter with a positional arg.
-
-    Config entries such as `price_below: 3000` pass the value positionally.
-    """
+    """Test that create_filter passes a positional limit, as `price_below: 3000` does."""
     created = create_filter("price_below", 3000)
 
     assert isinstance(created, PriceBelow)

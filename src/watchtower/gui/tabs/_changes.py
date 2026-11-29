@@ -32,6 +32,7 @@ from watchtower.notifiers import format_price
 from watchtower.storage import ChangeRecord, HistoryStore
 
 _COLUMNS: tuple[str, ...] = ("Time", "Watcher", "Kind", "Item", "Price")
+_ITEM_COLUMN = 3
 _ROOT_INDEX = QModelIndex()
 _DISPLAY_ROLE = int(Qt.ItemDataRole.DisplayRole)
 
@@ -278,7 +279,9 @@ class ChangesTab(QWidget):
         self._table.setModel(self._proxy)
         self._table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
-        self._table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self._table.horizontalHeader().setSectionResizeMode(
+            _ITEM_COLUMN, QHeaderView.ResizeMode.Stretch
+        )
         splitter.addWidget(self._table)
 
         self._details = QPlainTextEdit(self)

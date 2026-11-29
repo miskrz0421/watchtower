@@ -453,7 +453,7 @@ def load_config(path: Path) -> Config:
     raw_config = _substitute_env_vars(_read_yaml(path))
     for key in raw_config:
         if key not in _ALLOWED_TOP_LEVEL_KEYS:
-            msg = f"Config file has unknown key {key!r}"
+            msg = f"Config file {path} has unknown key {key!r}"
             raise ConfigError(msg)
 
     load_plugins(raw_config.get("plugins", []), path.parent)
