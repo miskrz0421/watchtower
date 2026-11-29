@@ -124,10 +124,10 @@ def test_watcher_properties_and_encapsulation() -> None:
     assert watcher.name == "props_watcher"
     assert watcher.source is source
     assert watcher.differ is differ
-    assert watcher.notifiers == [notifier]
+    assert watcher.notifiers == (notifier,)
     assert watcher.event_bus is bus
     assert watcher.store is None
-    assert watcher.filters == []
+    assert watcher.filters == ()
     assert watcher.interval == DEFAULT_INTERVAL
     assert watcher.last_snapshot is None
 

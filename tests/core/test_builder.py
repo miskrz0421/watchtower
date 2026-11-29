@@ -74,8 +74,8 @@ def test_build_passes_every_part_to_the_watcher(tmp_path: Path) -> None:
     assert watcher.source is source
     assert watcher.differ is differ
     assert watcher.interval == timedelta(seconds=30)
-    assert watcher.filters == [accept]
-    assert watcher.notifiers == [notifier]
+    assert watcher.filters == (accept,)
+    assert watcher.notifiers == (notifier,)
     assert watcher.store is store
     assert watcher.event_bus is bus
 
@@ -85,8 +85,8 @@ def test_optional_parts_have_defaults() -> None:
     watcher = _text_builder().build()
 
     assert watcher.interval == DEFAULT_INTERVAL
-    assert watcher.filters == []
-    assert watcher.notifiers == []
+    assert watcher.filters == ()
+    assert watcher.notifiers == ()
     assert watcher.store is None
     assert watcher.event_bus is None
 
@@ -104,8 +104,8 @@ def test_filters_and_notifiers_add_up_over_several_calls() -> None:
 
     watcher = _text_builder().only_if(accept).only_if(reject).notify(first, second).build()
 
-    assert watcher.filters == [accept, reject]
-    assert watcher.notifiers == [first, second]
+    assert watcher.filters == (accept, reject)
+    assert watcher.notifiers == (first, second)
 
 
 def test_each_build_gives_a_separate_watcher() -> None:

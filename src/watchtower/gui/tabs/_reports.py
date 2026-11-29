@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PySide6.QtWidgets import (
@@ -142,7 +144,7 @@ class ReportsTab(QWidget):
         current.deleteLater()
         return replacement
 
-    def _update_watcher_picker(self, names: list[str], selected: str) -> None:
+    def _update_watcher_picker(self, names: Sequence[str], selected: str) -> None:
         """Replace picker items with `names` and select `selected`.
 
         Args:

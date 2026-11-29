@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from functools import partial
 from html import escape
 from http import HTTPStatus
@@ -111,7 +111,7 @@ def format_price(price: int) -> str:
     return f"{price:,} zł".replace(",", " ")
 
 
-def render_html(listings: list[Listing]) -> str:
+def render_html(listings: Iterable[Listing]) -> str:
     """Render the listings page.
 
     Each offer follows the HTML contract agreed with WebPageSource: a
@@ -180,7 +180,7 @@ def render_json(listings: list[Listing]) -> str:
     return json.dumps(listings, ensure_ascii=False, indent=2)
 
 
-def render_rss(listings: list[Listing], base_url: str) -> str:
+def render_rss(listings: Iterable[Listing], base_url: str) -> str:
     """Render the listings as an RSS 2.0 feed.
 
     Args:
@@ -260,7 +260,7 @@ class ListingsHandler(BaseHTTPRequestHandler):
 
         self._reply(HTTPStatus.NOT_FOUND, "text/plain", f"Not found: {self.path}\n")
 
-    def _find_detail(self, listings: list[Listing]) -> Listing | None:
+    def _find_detail(self, listings: Iterable[Listing]) -> Listing | None:
         """Return the listing addressed by a /flats/<id> path, if any.
 
         Args:
@@ -327,7 +327,7 @@ def make_server(host: str, port: int, data_path: Path) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, port), handler)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     """Parse the command line and serve until Ctrl+C.
 
     Args:

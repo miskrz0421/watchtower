@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 
 from watchtower._events import ChangeDetected, CheckCompleted, Event, EventBus, FetchFailed
@@ -43,10 +43,10 @@ class Watcher:
         name: str,
         source: Source,
         differ: Differ,
-        notifiers: Sequence[Notifier] | None = None,
+        notifiers: Iterable[Notifier] | None = None,
         event_bus: EventBus | None = None,
         store: SnapshotStore | None = None,
-        filters: Sequence[Filter] | None = None,
+        filters: Iterable[Filter] | None = None,
         interval: timedelta = DEFAULT_INTERVAL,
     ) -> None:
         """Initialize a Watcher pipeline.
@@ -65,10 +65,10 @@ class Watcher:
         self._name = name
         self._source = source
         self._differ = differ
-        self._notifiers: list[Notifier] = list(notifiers) if notifiers is not None else []
+        self._notifiers = tuple(notifiers) if notifiers is not None else ()
         self._event_bus = event_bus
         self._store = store
-        self._filters: list[Filter] = list(filters) if filters is not None else []
+        self._filters = tuple(filters) if filters is not None else ()
         self._interval = interval
         self._last_snapshot: Snapshot | None = None
 
@@ -88,7 +88,7 @@ class Watcher:
         return self._differ
 
     @property
-    def notifiers(self) -> list[Notifier]:
+    def notifiers(self) -> tuple[Notifier, ...]:
         """Target notifiers configured for this watcher."""
         return self._notifiers
 
@@ -103,7 +103,7 @@ class Watcher:
         return self._store
 
     @property
-    def filters(self) -> list[Filter]:
+    def filters(self) -> tuple[Filter, ...]:
         """Filters a change must all pass to be reported."""
         return self._filters
 
@@ -201,7 +201,7 @@ class Watcher:
             )
         )
 
-    def _handle_changes(self, changes: list[Change], timestamp: datetime) -> ChangeEvent:
+    def _handle_changes(self, changes: Sequence[Change], timestamp: datetime) -> ChangeEvent:
         """Construct ChangeEvent, dispatch to notifiers, and publish ChangeDetected.
 
         Args:

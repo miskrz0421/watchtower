@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import NoneType, UnionType
 from typing import TYPE_CHECKING, Any, Literal, cast, get_args, get_type_hints
@@ -168,7 +168,7 @@ def register_notifier[T](name: str) -> Callable[[type[T]], type[T]]:
     return _register("notifier", name)
 
 
-def _lookup[T](registry: dict[str, type[T]], kind: str, name: str) -> type[T]:
+def _lookup[T](registry: Mapping[str, type[T]], kind: str, name: str) -> type[T]:
     """Look up a plugin class in a typed registry, raising KeyError if not found.
 
     Args:
