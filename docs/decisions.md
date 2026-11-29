@@ -93,6 +93,9 @@ PR that makes the decision.
   in `dev`). It sets a new pattern: a plugin imports its optional package inside `__init__`, a
   missing one raises the new public `MissingDependencyError`, and the config loader turns that
   into a `ConfigError` naming the watcher.
+- Note (M6): `watchtower gui` without the `gui` extra and `watchtower report` without `reports`
+  raise `MissingDependencyError` too, so they print an `Error:` line with the `uv sync --extra`
+  command instead of a traceback.
 
 ## ADR-004: First run is a baseline
 - Status: accepted · M1

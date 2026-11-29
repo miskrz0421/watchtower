@@ -1,7 +1,7 @@
 # Architecture
 
-This is the **target** architecture: what the project looks like after M6. Parts planned for
-later milestones are not in the code yet. It is updated whenever the design changes.
+This is the architecture of the final version (M6), as it is in the code. The reasons behind
+each part are in [decisions.md](decisions.md); this file is updated whenever the design changes.
 
 ## The pipeline
 
@@ -47,13 +47,14 @@ src/watchtower/
 │                    _states (State), _commands
 ├── reports/         _tables (pandas), _charts (matplotlib)
 └── gui/             _app (run_gui), _engine (EngineThread), _bridge (EngineBridge), _tray,
-    │                _main_window, _log_handler
+    │                _main_window, _log_handler, _colours (state colours), _format (local times)
     └── tabs/        _watchers, _changes, _reports, _log
 
 What is public and what is private is decided in [ADR-015](decisions.md).
 
-tests/               mirrors the package layout (core/, sources/, diffs/, ...)
-examples/            fake_listings server, example config.yaml
+tests/               mirrors the package layout (core/, sources/, diffs/, ...); test_end_to_end.py
+                     runs the whole demo through `watchtower gui` without a window
+examples/            fake_listings server, example config.yaml, plugin_demo/
 docs/                this documentation
 ```
 
