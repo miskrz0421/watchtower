@@ -20,6 +20,7 @@ class RateLimited(Notifier):
         self,
         notifier: Notifier,
         per_hour: int,
+        *,
         send_alerts: bool = False,
         now: Callable[[], datetime] = datetime.now,
     ) -> None:
@@ -81,6 +82,7 @@ class QuietHours(Notifier):
         notifier: Notifier,
         start: int,
         end: int,
+        *,
         send_alerts: bool = False,
         now: Callable[[], datetime] = datetime.now,
     ) -> None:

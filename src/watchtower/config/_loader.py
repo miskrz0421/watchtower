@@ -22,8 +22,7 @@ from watchtower.config._filters import build_filter
 from watchtower.config._intervals import parse_interval
 from watchtower.config._plugins import load_plugins
 from watchtower.core._builder import WatcherBuilder
-from watchtower.notifiers._base import Notifier
-from watchtower.notifiers._decorators import QuietHours, RateLimited
+from watchtower.notifiers import Notifier, QuietHours, RateLimited
 
 _ALLOWED_TOP_LEVEL_KEYS = {"database", "plugins", "watchers"}
 _ALLOWED_WATCHER_KEYS = {"name", "source", "diff", "interval", "filters", "notify"}
@@ -192,7 +191,10 @@ def _build_component[T](
 
 
 def _wrap_notifier(watcher_name: str, notifier: Notifier, options: _YamlMapping) -> Notifier:
-    """Wrap a notifier with the decorators of its notify entry (ADR-026).
+    """Wrap a notifier in the decorators its notify entry asks for (ADR-026).
+
+    With both, the result is `QuietHours(RateLimited(notifier))`, so an event
+    dropped in the quiet hours does not use up the limit.
 
     Args:
         watcher_name: Name of the watcher for error messages.
@@ -200,62 +202,76 @@ def _wrap_notifier(watcher_name: str, notifier: Notifier, options: _YamlMapping)
         options: Decorator keys taken out of the notify entry.
 
     Returns:
-        The notifier wrapped in RateLimited and/or QuietHours. QuietHours is
-        outermost, so an event dropped during quiet hours uses no rate limit.
+        The notifier, wrapped or not.
 
     Raises:
         ConfigError: If a decorator value has the wrong type or is invalid.
     """
-    msg_prefix = f"Watcher {watcher_name!r} key 'notify':"
-    pass_send_alerts = False
-    send_alerts = False
-    if "send_alerts" in options:
-        raw_send_alerts = options["send_alerts"]
-        if not isinstance(raw_send_alerts, bool):
-            msg = (
-                f"{msg_prefix} 'send_alerts' must be a boolean, "
-                f"got {type(raw_send_alerts).__name__}"
-            )
-            raise ConfigError(msg)
-        send_alerts = raw_send_alerts
-        pass_send_alerts = True
-
+    prefix = f"Watcher {watcher_name!r} key 'notify':"
+    send_alerts = options.get("send_alerts", False)
+    if not isinstance(send_alerts, bool):
+        msg = f"{prefix} 'send_alerts' must be a boolean, got {type(send_alerts).__name__}"
+        raise ConfigError(msg)
     if "rate_limit" in options:
-        per_hour = options["rate_limit"]
-        if isinstance(per_hour, bool) or not isinstance(per_hour, int):
-            msg = f"{msg_prefix} 'rate_limit' must be an integer, got {type(per_hour).__name__}"
-            raise ConfigError(msg)
-        try:
-            if pass_send_alerts:
-                notifier = RateLimited(notifier, per_hour, send_alerts)
-            else:
-                notifier = RateLimited(notifier, per_hour)
-        except ValueError as err:
-            msg = f"{msg_prefix} rate_limit: {err}"
-            raise ConfigError(msg) from err
-
+        notifier = _rate_limited(prefix, notifier, options["rate_limit"], send_alerts)
     if "quiet_hours" in options:
-        hours = options["quiet_hours"]
-        if (
-            not isinstance(hours, list)
-            or len(hours) != 2
-            or any(isinstance(hour, bool) or not isinstance(hour, int) for hour in hours)
-        ):
-            msg = (
-                f"{msg_prefix} 'quiet_hours' must be a list of two integers, "
-                f"got {type(hours).__name__}"
-            )
-            raise ConfigError(msg)
-        try:
-            if pass_send_alerts:
-                notifier = QuietHours(notifier, hours[0], hours[1], send_alerts)
-            else:
-                notifier = QuietHours(notifier, hours[0], hours[1])
-        except ValueError as err:
-            msg = f"{msg_prefix} quiet_hours: {err}"
-            raise ConfigError(msg) from err
-
+        notifier = _quiet_hours(prefix, notifier, options["quiet_hours"], send_alerts)
     return notifier
+
+
+def _rate_limited(prefix: str, notifier: Notifier, value: object, send_alerts: bool) -> Notifier:
+    """Wrap a notifier in `RateLimited` built from the `rate_limit` value.
+
+    Args:
+        prefix: Start of error messages, naming the watcher and key.
+        notifier: Notifier to wrap.
+        value: `rate_limit` value from the config.
+        send_alerts: Whether alerts bypass the limit.
+
+    Returns:
+        The wrapped notifier.
+
+    Raises:
+        ConfigError: If the value is not a positive integer.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        msg = f"{prefix} 'rate_limit' must be an integer, got {type(value).__name__}"
+        raise ConfigError(msg)
+    try:
+        return RateLimited(notifier, value, send_alerts=send_alerts)
+    except ValueError as err:
+        msg = f"{prefix} rate_limit: {err}"
+        raise ConfigError(msg) from err
+
+
+def _quiet_hours(prefix: str, notifier: Notifier, value: object, send_alerts: bool) -> Notifier:
+    """Wrap a notifier in `QuietHours` built from the `quiet_hours` value.
+
+    Args:
+        prefix: Start of error messages, naming the watcher and key.
+        notifier: Notifier to wrap.
+        value: `quiet_hours` value from the config, `[start, end]`.
+        send_alerts: Whether alerts bypass the quiet hours.
+
+    Returns:
+        The wrapped notifier.
+
+    Raises:
+        ConfigError: If the value is not a list of two valid hours.
+    """
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or any(isinstance(hour, bool) or not isinstance(hour, int) for hour in value)
+    ):
+        msg = f"{prefix} 'quiet_hours' must be a list of two integers, got {type(value).__name__}"
+        raise ConfigError(msg)
+    start, end = value
+    try:
+        return QuietHours(notifier, start, end, send_alerts=send_alerts)
+    except ValueError as err:
+        msg = f"{prefix} quiet_hours: {err}"
+        raise ConfigError(msg) from err
 
 
 def _watcher_name(entry: _YamlMapping, seen_names: set[str]) -> str:

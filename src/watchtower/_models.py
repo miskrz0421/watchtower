@@ -176,9 +176,7 @@ class ChangeEvent:
     summary: str
 
     def is_alert(self) -> bool:
-        """Check whether the event is an alert.
-
-        Alerts are ChangeEvents with no changes.
+        """Check whether the event is an alert, which has no changes (ADR-033).
 
         Returns:
             True when the event has no changes.

@@ -121,6 +121,11 @@ Set `DISCORD_WEBHOOK_URL` in the environment before loading this config: the loa
 secrets stay out of the file. Every `${NAME}` in the file is replaced (there is no way to escape
 one); inside `{ ... }` it must be quoted, as above, or YAML cannot parse it.
 
+Any `notify` entry can also take `rate_limit: 10` (at most 10 events an hour) and
+`quiet_hours: [23, 7]` (nothing from 23:00 to 7:00 local time). Dropped events are only logged;
+the history keeps them. Alerts such as a disabled watcher are dropped too, unless the entry has
+`send_alerts: true` (ADR-026, ADR-033).
+
 ## Your own plugins
 
 A plugin is a class registered with a `@register_*` decorator. List the file it is in under
