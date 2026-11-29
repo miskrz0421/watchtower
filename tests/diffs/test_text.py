@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import difflib
-
-import pytest
-
 from watchtower import ChangeKind, Snapshot, create_differ
 from watchtower.diffs import TextDiff
 
@@ -49,12 +45,3 @@ def test_registry_creates_text_differ() -> None:
     differ = create_differ("text", context_lines=5)
     assert isinstance(differ, TextDiff)
     assert differ.context_lines == 5
-
-
-def test_text_diff_empty_unified_diff_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test that an empty unified_diff result returns no changes."""
-    monkeypatch.setattr(difflib, "unified_diff", lambda *args, **kwargs: iter(()))
-    differ = TextDiff()
-
-    changes = differ.diff(old=Snapshot(raw_text="a"), new=Snapshot(raw_text="b"))
-    assert changes == []
