@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import timedelta
 from typing import NamedTuple
@@ -10,7 +11,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, QPersisten
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QTableView, QVBoxLayout, QWidget
 
-from watchtower._events import CheckCompleted, WatcherState, WatcherStateChanged
+from watchtower._events import CheckCompleted, ConfigReloaded, WatcherState, WatcherStateChanged
 from watchtower.core._commands import CheckNow, Pause, ReloadConfig, Resume
 from watchtower.core._scheduler import Scheduler
 from watchtower.core._states import WatcherStatus
@@ -189,7 +190,7 @@ class WatchersTableModel(QAbstractTableModel):
         """
         return self._rows[row]
 
-    def set_statuses(self, statuses: list[WatcherStatus]) -> None:
+    def set_statuses(self, statuses: Iterable[WatcherStatus]) -> None:
         """Replace all rows, e.g. with the statuses read when the window opens.
 
         Args:
@@ -223,6 +224,14 @@ class WatchersTableModel(QAbstractTableModel):
             return
         self._rows[row] = replace(self._rows[row], last_check=check.timestamp)
         self._emit_data_changed(row, _LAST_CHECK_COLUMN, [_DISPLAY_ROLE])
+
+    def reload_watchers(self, reload: ConfigReloaded) -> None:
+        """Update all watchers after a reload.
+
+        Args:
+            reload: Event published when the config was reloaded.
+        """
+        self.set_statuses(reload.statuses)
 
     def _emit_data_changed(self, row: int, column: int, roles: list[int]) -> None:
         """Tell attached views that one cell of a watcher changed.
@@ -276,6 +285,7 @@ class WatchersTab(QWidget):
 
         bridge.state_changed.connect(self._model.update_state)
         bridge.check_completed.connect(self._model.update_last_check)
+        bridge.config_reloaded.connect(self._model.reload_watchers)
 
     def pause_selected(self) -> None:
         """Ask the scheduler to pause the selected watcher."""

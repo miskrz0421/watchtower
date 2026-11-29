@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QPushButton, QTableView
 from pytestqt.qtbot import QtBot
 
-from watchtower import CheckCompleted, WatcherState, WatcherStateChanged
+from watchtower import CheckCompleted, ConfigReloaded, WatcherState, WatcherStateChanged
 from watchtower.core import CheckNow, Pause, ReloadConfig, Resume, Scheduler, WatcherStatus
 from watchtower.gui import EngineBridge
 from watchtower.gui.tabs import WatchersTab, WatchersTableModel
@@ -249,3 +249,73 @@ def test_tab_reads_statuses_from_the_scheduler(qtbot: QtBot, hourly_scheduler: S
 
     assert table.model().rowCount() == 1
     assert table.model().data(table.model().index(0, 0)) == "hourly"
+
+
+def test_model_reload_replaces_every_row(qtbot: QtBot) -> None:
+    """Test that a reload replaces all rows with the statuses from the event."""
+    model = WatchersTableModel()
+    model.set_statuses(_statuses())
+    reloaded = (
+        WatcherStatus("flats", WatcherState.ACTIVE, timedelta(minutes=5), None),
+        WatcherStatus("jobs", WatcherState.DISABLED, timedelta(hours=2), None),
+    )
+
+    with qtbot.waitSignal(model.modelReset):
+        model.reload_watchers(ConfigReloaded(statuses=reloaded))
+
+    assert model.rowCount() == 2
+    assert model.status_at(0) == reloaded[0]
+    assert model.status_at(1) == reloaded[1]
+    assert model.data(model.index(0, 1)) == "5m"
+    assert model.data(model.index(0, 3)) == "never"
+    assert model.data(model.index(1, 0)) == "jobs"
+    assert model.data(model.index(1, 2)) == "○ disabled"
+
+
+def test_model_reload_can_remove_every_row(qtbot: QtBot) -> None:
+    """Test that reloading an empty config leaves the table with no rows."""
+    model = WatchersTableModel()
+    model.set_statuses(_statuses())
+
+    with qtbot.waitSignal(model.modelReset):
+        model.reload_watchers(ConfigReloaded(statuses=()))
+
+    assert model.rowCount() == 0
+    assert model.data(model.index(0, 0)) is None
+
+
+def test_tab_reload_replaces_rows_and_loses_selection(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that a reload uses the event's statuses and clears the selected watcher."""
+    bridge = EngineBridge()
+    scheduler = Scheduler()
+    submitted: list[object] = []
+    monkeypatch.setattr(scheduler, "statuses", _statuses)
+    monkeypatch.setattr(scheduler, "submit", submitted.append)
+    tab = WatchersTab(bridge, scheduler)
+    qtbot.addWidget(tab)
+    table = tab.findChild(QTableView)
+    assert table is not None
+    model = table.model()
+    assert model is not None
+
+    table.selectRow(1)
+    assert [index.row() for index in table.selectionModel().selectedRows()] == [1]
+
+    # Same names and row count: the selection must go because of the reload itself.
+    reloaded = (
+        WatcherStatus("flats", WatcherState.PAUSED, timedelta(hours=1), None),
+        WatcherStatus("news", WatcherState.ACTIVE, timedelta(minutes=15), None),
+    )
+    bridge.config_reloaded.emit(ConfigReloaded(statuses=reloaded))
+
+    assert model.rowCount() == 2
+    assert model.data(model.index(0, 2)) == "○ paused"
+    assert model.data(model.index(1, 2)) == "● active"
+    assert table.selectionModel().selectedRows() == []
+    assert not table.currentIndex().isValid()
+
+    buttons = {button.text(): button for button in tab.findChildren(QPushButton)}
+    buttons["Pause"].click()
+    assert submitted == []
