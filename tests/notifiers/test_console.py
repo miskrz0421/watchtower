@@ -122,6 +122,25 @@ def test_console_notifier_shows_times_in_its_time_zone() -> None:
     assert "[2026-11-08 22:30:00] [flat_watcher] No changes" in stream.getvalue()
 
 
+def test_console_notifier_prints_alert_without_change_lines() -> None:
+    """An alert with no changes still prints its summary on a single line."""
+    stream = io.StringIO()
+    notifier = ConsoleNotifier(stream=stream, tz=timezone(timedelta(hours=1)))
+    alert = ChangeEvent(
+        watcher_name="flat_watcher",
+        timestamp=datetime(2026, 11, 8, 21, 30, 0, tzinfo=UTC),
+        changes=(),
+        summary="Watcher disabled after 5 failures",
+    )
+
+    assert alert.is_alert()
+    notifier.send(alert)
+
+    assert stream.getvalue() == (
+        "\n[2026-11-08 22:30:00] [flat_watcher] Watcher disabled after 5 failures\n"
+    )
+
+
 def test_registry_creates_console_notifier() -> None:
     """Test creating ConsoleNotifier through registry."""
     notifier = create_notifier("console")

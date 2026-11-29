@@ -84,6 +84,24 @@ def test_send_posts_summary_and_changes() -> None:
     )
 
 
+def test_send_posts_alert_without_change_lines() -> None:
+    """A change-free alert is still posted, with only its summary."""
+    recorded: dict[str, httpx.Request] = {}
+    notifier = DiscordNotifier(WEBHOOK_URL, transport=_recording_transport(recorded))
+    alert = ChangeEvent(
+        watcher_name="Cheap flats",
+        timestamp=datetime(2026, 11, 21, 10, 0, tzinfo=UTC),
+        changes=(),
+        summary="Watcher disabled after 5 failures",
+    )
+
+    assert alert.is_alert()
+    notifier.send(alert)
+
+    content = json.loads(recorded["request"].content)["content"]
+    assert content == "**Cheap flats: Watcher disabled after 5 failures**"
+
+
 def test_send_includes_text_diff() -> None:
     """A text change includes its diff in the message body."""
     recorded: dict[str, httpx.Request] = {}

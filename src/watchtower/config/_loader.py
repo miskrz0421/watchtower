@@ -22,9 +22,11 @@ from watchtower.config._filters import build_filter
 from watchtower.config._intervals import parse_interval
 from watchtower.config._plugins import load_plugins
 from watchtower.core._builder import WatcherBuilder
+from watchtower.notifiers import Notifier, QuietHours, RateLimited
 
 _ALLOWED_TOP_LEVEL_KEYS = {"database", "plugins", "watchers"}
 _ALLOWED_WATCHER_KEYS = {"name", "source", "diff", "interval", "filters", "notify"}
+_NOTIFIER_DECORATOR_KEYS = frozenset({"rate_limit", "quiet_hours", "send_alerts"})
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 type _YamlMapping = dict[str, object]
@@ -188,6 +190,90 @@ def _build_component[T](
         raise ConfigError(msg) from err
 
 
+def _wrap_notifier(watcher_name: str, notifier: Notifier, options: _YamlMapping) -> Notifier:
+    """Wrap a notifier in the decorators its notify entry asks for (ADR-026).
+
+    With both, the result is `QuietHours(RateLimited(notifier))`, so an event
+    dropped in the quiet hours does not use up the limit.
+
+    Args:
+        watcher_name: Name of the watcher for error messages.
+        notifier: Notifier built from the entry's plugin keys.
+        options: Decorator keys taken out of the notify entry.
+
+    Returns:
+        The notifier, wrapped or not.
+
+    Raises:
+        ConfigError: If a decorator value has the wrong type or is invalid.
+    """
+    prefix = f"Watcher {watcher_name!r} key 'notify':"
+    send_alerts = options.get("send_alerts", False)
+    if not isinstance(send_alerts, bool):
+        msg = f"{prefix} 'send_alerts' must be a boolean, got {type(send_alerts).__name__}"
+        raise ConfigError(msg)
+    if "rate_limit" in options:
+        notifier = _rate_limited(prefix, notifier, options["rate_limit"], send_alerts)
+    if "quiet_hours" in options:
+        notifier = _quiet_hours(prefix, notifier, options["quiet_hours"], send_alerts)
+    return notifier
+
+
+def _rate_limited(prefix: str, notifier: Notifier, value: object, send_alerts: bool) -> Notifier:
+    """Wrap a notifier in `RateLimited` built from the `rate_limit` value.
+
+    Args:
+        prefix: Start of error messages, naming the watcher and key.
+        notifier: Notifier to wrap.
+        value: `rate_limit` value from the config.
+        send_alerts: Whether alerts bypass the limit.
+
+    Returns:
+        The wrapped notifier.
+
+    Raises:
+        ConfigError: If the value is not a positive integer.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        msg = f"{prefix} 'rate_limit' must be an integer, got {type(value).__name__}"
+        raise ConfigError(msg)
+    try:
+        return RateLimited(notifier, value, send_alerts=send_alerts)
+    except ValueError as err:
+        msg = f"{prefix} rate_limit: {err}"
+        raise ConfigError(msg) from err
+
+
+def _quiet_hours(prefix: str, notifier: Notifier, value: object, send_alerts: bool) -> Notifier:
+    """Wrap a notifier in `QuietHours` built from the `quiet_hours` value.
+
+    Args:
+        prefix: Start of error messages, naming the watcher and key.
+        notifier: Notifier to wrap.
+        value: `quiet_hours` value from the config, `[start, end]`.
+        send_alerts: Whether alerts bypass the quiet hours.
+
+    Returns:
+        The wrapped notifier.
+
+    Raises:
+        ConfigError: If the value is not a list of two valid hours.
+    """
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or any(isinstance(hour, bool) or not isinstance(hour, int) for hour in value)
+    ):
+        msg = f"{prefix} 'quiet_hours' must be a list of two integers, got {type(value).__name__}"
+        raise ConfigError(msg)
+    start, end = value
+    try:
+        return QuietHours(notifier, start, end, send_alerts=send_alerts)
+    except ValueError as err:
+        msg = f"{prefix} quiet_hours: {err}"
+        raise ConfigError(msg) from err
+
+
 def _watcher_name(entry: _YamlMapping, seen_names: set[str]) -> str:
     """Validate and return the watcher name, ensuring it is unique.
 
@@ -296,7 +382,17 @@ def _add_notifiers(builder: WatcherBuilder, name: str, entry: _YamlMapping) -> N
         msg = f"Watcher {name!r} key 'notify': must be a list"
         raise ConfigError(msg)
     for notifier_cfg in notify_raw:
-        builder.notify(_build_component("notify", "notifier", create_notifier, name, notifier_cfg))
+        if not isinstance(notifier_cfg, dict):
+            msg = f"Watcher {name!r} key 'notify': must be a mapping"
+            raise ConfigError(msg)
+        decorator_options = {
+            key: notifier_cfg[key] for key in _NOTIFIER_DECORATOR_KEYS if key in notifier_cfg
+        }
+        plugin_cfg = {
+            key: value for key, value in notifier_cfg.items() if key not in _NOTIFIER_DECORATOR_KEYS
+        }
+        notifier = _build_component("notify", "notifier", create_notifier, name, plugin_cfg)
+        builder.notify(_wrap_notifier(name, notifier, decorator_options))
 
 
 def _build_watcher(entry: object, seen_names: set[str]) -> WatcherBuilder:
@@ -338,7 +434,8 @@ def load_config(path: Path) -> Config:
     (see ADR-018). `${NAME}` placeholders in any value are replaced from the
     environment, so secrets stay out of the file (see ADR-010). The modules
     listed under `plugins` are imported first, so the watchers can use their
-    plugins (see ADR-035). The file format is described in ADR-017 and shown
+    plugins (see ADR-035). Notify entries may also carry the optional
+    decorators of ADR-026. The file format is described in ADR-017 and shown
     in `examples/config.yaml`.
 
     Args:
