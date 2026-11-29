@@ -14,8 +14,10 @@ import httpx
 import pytest
 from fake_listings.server import make_server
 
-from watchtower import _registry, _retry
+from watchtower import EventBus, _registry, _retry
+from watchtower.core import Scheduler
 from watchtower.sources import PoliteTransport, _http
+from watchtower.storage import HistoryStore
 
 SAMPLE_LISTINGS: list[dict[str, Any]] = [
     {"id": "1", "title": "Flat Stare Miasto", "price": 3500, "description": "Two rooms."},
@@ -67,6 +69,24 @@ def forget_plugins() -> Iterator[None]:
         name for name in sys.modules if name.startswith(("watchtower_plugin_", "my_plugins"))
     ]:
         del sys.modules[name]
+
+
+@pytest.fixture
+def started_apps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[Scheduler, HistoryStore | None]]:
+    """Replace the app, which ends with code 3, and return what each start of it got."""
+    started: list[tuple[Scheduler, HistoryStore | None]] = []
+
+    def fake_run_gui(
+        scheduler: Scheduler, event_bus: EventBus, history: HistoryStore | None
+    ) -> int:
+        """Remember what the app got instead of opening a window."""
+        started.append((scheduler, history))
+        return 3
+
+    monkeypatch.setattr("watchtower.gui.run_gui", fake_run_gui)
+    return started
 
 
 @pytest.fixture(autouse=True)
