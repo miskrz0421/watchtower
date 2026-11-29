@@ -110,7 +110,7 @@ every watcher start again as `Active` (ADR-028).
 | Table | Contents | Written by | Read by |
 |---|---|---|---|
 | `snapshots` | Last snapshot per watcher (JSON) | SnapshotStore | Watcher on the next check / restart |
-| `changes` | One row per reported Change | HistoryRecorder | Changes tab, reports |
+| `changes` | One row per reported Change (filtered; `new_items` alone never logs later price updates) | HistoryRecorder | Changes tab, reports |
 | `checks` | One row per check: time, ok/error, duration | HistoryRecorder | Reports (uptime, failure rate) |
 
 Each thread opens its own connection (`sqlite3` connections must not be shared across threads).
