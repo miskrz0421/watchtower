@@ -7,23 +7,6 @@ file describes how the code is built; the reasons behind each choice are in
 
 ## Layers
 
-```
-+------------------------------------------------------------------+
-|  front ends   cli.py                          gui/               |
-+------------------------------------------------------------------+
-|  set-up       config/    YAML file -> WatcherBuilder per watcher |
-+------------------------------------------------------------------+
-|  runtime      core/      Scheduler, Watcher, states, commands    |
-+------------------------------------------------------------------+
-|  plugins      sources/   diffs/   filters/   notifiers/          |
-|  data         storage/   reports/                                |
-+------------------------------------------------------------------+
-|  foundation   _models   _errors   _events   _registry            |
-|               _http     _retry                                   |
-+------------------------------------------------------------------+
-          a package imports only from the layers below it
-```
-
 | Layer | Packages | Imports from |
 |---|---|---|
 | Front ends | `cli.py`, `gui/` | any layer below |
@@ -61,11 +44,11 @@ Config: database path + one WatcherBuilder per watcher
    |  cli.py adds the SnapshotStore and the EventBus,
    |  then build()                                   core/_builder.py
    v
-Watchers -> Scheduler.add()                          core/_scheduler.py
-   |
-   +-- watchtower run    Scheduler.run_forever() in the main thread
-   +-- watchtower gui    the same loop in an EngineThread (QThread)
+Watchers
    +-- watchtower check  Watcher.check_once() for each watcher, once
+   +-- watchtower run    Scheduler.add() for each, then run_forever()
+   |                     in the main thread          core/_scheduler.py
+   +-- watchtower gui    the same Scheduler in an EngineThread (QThread)
 ```
 
 Python code can build a watcher with the same `WatcherBuilder`, without a config file (ADR-018).
@@ -82,9 +65,10 @@ Scheduler: the watcher is due
  |    2. SnapshotStore.load()   the Snapshot of the previous check
  |    3. Differ.diff(old, new)  -> Changes; none on the first check
  |    4. Filter.matches(change) keep the Changes that pass every filter
- |    5. Notifier.send(event)   one ChangeEvent to each of its notifiers
+ |    5. Notifier.send(event)   one ChangeEvent to each of its notifiers,
+ |                              then ChangeDetected on the bus
  |    6. SnapshotStore.save()   only now, so an alert is never lost
- |    7. EventBus.publish()     ChangeDetected, CheckCompleted
+ |    7. EventBus.publish()     CheckCompleted
  |
  |    A failure in steps 1-3 or 6 ends the check: nothing is saved,
  |    and the bus gets FetchFailed and a failed CheckCompleted.
@@ -124,7 +108,7 @@ These are the contracts between the packages. A change to one needs an entry in
 |---|---|---|
 | `CheckCompleted` | After every check, with ok or error and duration | HistoryRecorder, LoggingObserver, GUI |
 | `ChangeDetected` | A ChangeEvent passed the filters | HistoryRecorder, LoggingObserver, Changes tab |
-| `FetchFailed` | A check failed (after the retries of an HTTP source) | observers interested only in failures |
+| `FetchFailed` | A check failed (after the retries of an HTTP source) | none built in; for an observer that only needs failures |
 | `WatcherStateChanged` | A watcher changed state (published by the Scheduler) | LoggingObserver, Watchers tab, tray icon |
 | `ConfigReloaded` | The scheduler replaced its watchers after Reload config | LoggingObserver, Watchers tab, tray icon |
 
@@ -136,6 +120,7 @@ These are the contracts between the packages. A change to one needs an entry in
       ^   <----------------   |   ^                         alerts the
       |     check succeeds    +---+ fails again:            user once
       |                       next delay x 2, at most 1 h
+      |                       (or the interval, if longer)
       |
       +---- Resume ---- Paused       (Pause works from any state)
       +---- Resume ---- Disabled
