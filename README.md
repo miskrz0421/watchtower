@@ -30,7 +30,9 @@ Python class.
 ## Installation
 
 You need **Python 3.12 or newer**, [uv](https://docs.astral.sh/uv/getting-started/installation/)
-and [just](https://just.systems) (`uv tool install rust-just`). Then:
+and [just](https://just.systems) (`uv tool install rust-just`). It runs on Windows, macOS and
+Linux; on Linux the desktop app needs glibc 2.34 or newer (Debian 12, Ubuntu 22.04, Fedora 35 or
+later), because older systems and Alpine get no PySide6 package. Then:
 
 ```bash
 git clone https://github.com/miskrz0421/watchtower.git
@@ -222,6 +224,7 @@ of a GitHub repository, sent to the desktop and to a text file by a plugin notif
 |---|---|
 | `libGL.so.1` (or another `.so`): `cannot open shared object file` | Install the system libraries: `just system-deps` (see [above](#system-libraries-on-linux)). |
 | `The gui command needs a display` | No X11 or Wayland session, e.g. in a container or over SSH. Use `watchtower run`, or start the GUI on a desktop (on Windows, WSL 2 shows Linux windows through WSLg). |
+| `pyside6 ... doesn't have a source distribution or wheel for the current platform` | The Linux is older than glibc 2.34 (e.g. Debian 11, Ubuntu 20.04) or uses musl (Alpine). Use a newer system or the dev container; without the GUI, `uv sync --no-dev --extra reports --extra desktop` still works. |
 | `The gui command requires PySide6` | Install the extra: `uv sync --extra gui` (included in `just install`). |
 | No tray icon | The desktop has no system tray (e.g. GNOME without the AppIndicator extension). The window still works, and closing it quits the app. |
 | No desktop notifications | Install the `desktop` extra; on Linux a notification service must be running (any desktop has one, a container does not). |
