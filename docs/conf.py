@@ -1,5 +1,6 @@
 """Sphinx settings for the code documentation PDF (`just docs`, ADR-037)."""
 
+from docutils import nodes
 from sphinx.application import Sphinx
 
 project = "Watchtower"
@@ -14,16 +15,13 @@ rinoh_documents = [
 autodoc_default_options = {"members": True, "show-inheritance": True}
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"
+# Defaults as written in the code (`time.monotonic`), not as objects with memory addresses.
+autodoc_preserve_defaults = True
 python_use_unqualified_type_names = True
 napoleon_numpy_docstring = False
 
 # Code blocks without a language, such as the diagrams, are plain text.
 highlight_language = "text"
-
-
-# GitHub's heading anchors, so the links in decisions.md also work in the PDF.
-myst_heading_anchors = 2
-myst_heading_slug_func = "mdit_py_plugins.anchors.index.slugify"
 
 
 def _skip_reexported(
@@ -53,10 +51,39 @@ def _skip_reexported(
     return True if is_reexported else None
 
 
+def _drop_adr_index(app: Sphinx, doctree: nodes.document) -> None:
+    """Remove the index of decisions.md, which the PDF's table of contents already is.
+
+    rinohtype prints its links as "Section 2.2" instead of the ADR titles.
+
+    Args:
+        app: The running Sphinx application.
+        doctree: The document just read.
+    """
+    if app.env.current_document.docname == "decisions":
+        for section in list(doctree.findall(nodes.section)):
+            if section.next_node(nodes.title).astext() == "Index":
+                section.parent.remove(section)
+
+
+def _drop_abbreviation_texts(app: Sphinx, doctree: nodes.document, docname: str) -> None:
+    """Keep the `*` and `/` of signatures, without the explanation rinohtype prints next to them.
+
+    Args:
+        app: The running Sphinx application.
+        doctree: The resolved document.
+        docname: Name of the document.
+    """
+    for abbreviation in doctree.findall(nodes.abbreviation):
+        abbreviation.attributes.pop("explanation", None)
+
+
 def setup(app: Sphinx) -> None:
-    """Connect the hook that skips re-exported names.
+    """Connect the hooks that shape the API reference and the decisions chapter.
 
     Args:
         app: The running Sphinx application.
     """
     app.connect("autodoc-skip-member", _skip_reexported)
+    app.connect("doctree-read", _drop_adr_index)
+    app.connect("doctree-resolved", _drop_abbreviation_texts)

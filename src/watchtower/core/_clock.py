@@ -1,4 +1,4 @@
-"""Clocks: the only place the engine gets the time from (see ADR-008)."""
+"""Clocks: where the scheduler gets the time from (see ADR-008)."""
 
 from __future__ import annotations
 

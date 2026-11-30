@@ -1,7 +1,8 @@
 # API reference
 
 This chapter is generated from the docstrings. For each package it lists the public names: the
-ones its `__init__.py` exports in `__all__` (ADR-015).
+ones its `__init__.py` exports in `__all__` (ADR-015). Names that `watchtower` re-exports from a
+subpackage, such as `Watcher`, are described under that subpackage.
 
 ## watchtower
 
