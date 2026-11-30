@@ -1,0 +1,12 @@
+// Development container for VS Code (Dev Containers) and GitHub Codespaces:
+// Python, uv, just, the system libraries of Qt and the project, ready to use.
+{
+  "name": "Watchtower",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pipx install uv && pipx install rust-just && just system-deps && just install",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff"]
+    }
+  }
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 from collections.abc import Iterator
@@ -22,6 +23,17 @@ SAMPLE_LISTINGS: list[dict[str, object]] = [
     {"id": "1", "title": "Flat Stare Miasto", "price": 3500, "description": "Two rooms."},
     {"id": "2", "title": "Studio <Kazimierz> & co", "price": 2400, "description": ""},
 ]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure() -> None:
+    """Run the Qt tests without a window, and stop with a hint when Qt cannot be loaded."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    try:
+        import PySide6.QtGui  # noqa: F401
+    except ImportError as err:
+        msg = f"Qt cannot be loaded ({err}); run `just install`, and on Linux `just system-deps`"
+        raise pytest.UsageError(msg) from err
 
 
 @dataclass

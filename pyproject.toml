@@ -35,7 +35,7 @@ gui = ["pyside6>=6.7", "watchtower[reports]"]
 reports = ["pandas>=2.2", "matplotlib>=3.9"]
 desktop = ["desktop-notifier>=6.2.0"]
 
-# For developers: `uv sync` installs `dev`, which is all the other groups.
+# For developers: `uv sync` installs `dev`, which is all the groups but `docs`.
 [dependency-groups]
 test = ["pytest>=8.0", "pytest-cov>=5.0", "pytest-qt>=4.4"]
 lint = ["ruff>=0.6"]
@@ -48,6 +48,9 @@ dev = [
     { include-group = "types" },
     { include-group = "extras" },
 ]
+# Only `just docs` needs these, so they stay out of `dev`: Sphinx reads the docstrings and
+# rinohtype writes the PDF without a LaTeX installation (ADR-037).
+docs = ["sphinx>=8", "myst-parser>=4", "rinohtype>=0.5"]
 
 # ---------------------------------------------------------------- build
 
@@ -69,7 +72,7 @@ packages = ["src/watchtower", "examples/fake_listings"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
-    "gui: tests that need PySide6 and a display (run with: uv run pytest -m gui)",
+    "gui: tests that need PySide6; they run offscreen (run with: uv run pytest -m gui)",
     "network: tests that hit a real local HTTP server",
 ]
 cache_dir = ".artifacts/pytest"

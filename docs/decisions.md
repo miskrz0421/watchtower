@@ -40,6 +40,8 @@ PR that makes the decision.
 - [ADR-033: A disabled watcher alerts the user through its own notifiers](#adr-033-a-disabled-watcher-alerts-the-user-through-its-own-notifiers)
 - [ADR-034: The registry checks plugins and their arguments](#adr-034-the-registry-checks-plugins-and-their-arguments)
 - [ADR-035: Plugin modules are listed in the config file](#adr-035-plugin-modules-are-listed-in-the-config-file)
+- [ADR-036: Qt's system libraries are installed by a recipe, and missing ones give clear errors](#adr-036-qts-system-libraries-are-installed-by-a-recipe-and-missing-ones-give-clear-errors)
+- [ADR-037: Code documentation is a PDF generated from the docs and the docstrings](#adr-037-code-documentation-is-a-pdf-generated-from-the-docs-and-the-docstrings)
 
 **Template** for a new entry
 
@@ -764,3 +766,60 @@ PR that makes the decision.
   every command (the config would not work without it).
 - Consequences: a config file can run code, so it has to be trusted like the plugin itself; it
   already names the database and the webhooks. Editing a loaded plugin file needs a restart.
+
+## ADR-036: Qt's system libraries are installed by a recipe, and missing ones give clear errors
+- Status: accepted · M6
+- Context: the PySide6 wheels contain Qt, but Qt loads libraries of the operating system: OpenGL,
+  EGL, xkbcommon, D-Bus and fontconfig, and the xcb or Wayland libraries for a window. WSL,
+  containers (such as the Microsoft dev container image) and minimal installs lack them. There,
+  `just check` stopped with a pytest-qt `INTERNALERROR` (`libGL.so.1: cannot open shared object
+  file`), `watchtower gui` said that the gui extra was missing although it was installed, and
+  without a display Qt aborted the whole process. The tests ran offscreen only in CI, where the
+  workflow set `QT_QPA_PLATFORM`.
+- Decision:
+  - `just system-deps` installs the libraries with `apt`, `dnf` or `pacman`, using `sudo` only
+    when not root. CI installs them with the same recipe, so the Ubuntu list is tested on every
+    push. On clean Docker images (`mcr.microsoft.com/devcontainers/python:3.12`, `ubuntu:24.04`,
+    `python:3.12-slim`, `fedora:41`, `archlinux`) it makes `just check` pass and the window open
+    under X11.
+  - `.devcontainer/devcontainer.json` uses the Microsoft Python image and installs uv, just, the
+    libraries and the project when the container is created, so the repository opens ready to use
+    in VS Code Dev Containers and GitHub Codespaces.
+  - `watchtower gui` tells a missing PySide6 (`uv sync --extra gui`) from a missing system library
+    (named, with `just system-deps`). On Linux without `DISPLAY`, `WAYLAND_DISPLAY` or
+    `QT_QPA_PLATFORM` it ends with an `Error:` line pointing to `watchtower run`, instead of
+    letting Qt abort.
+  - The tests set `QT_QPA_PLATFORM=offscreen` themselves unless it is set (`tests/conftest.py`), so
+    they never open windows and run the same everywhere. When Qt cannot be loaded, pytest stops
+    with one line naming the missing library.
+- Alternatives: only listing the packages in the README (people meet the error before they read
+  it); skipping the GUI tests when Qt cannot be loaded (a broken install would look fine, and the
+  coverage floor fails anyway); a Docker image of the app (a tray app needs the host's display and
+  notification service).
+- Consequences: a new Qt module that needs another library means adding it to the three lists of
+  the recipe. Windows and macOS need nothing extra. Inside a container without a display the GUI
+  cannot start, but `run`, `check` and the tests work.
+
+## ADR-037: Code documentation is a PDF generated from the docs and the docstrings
+- Status: accepted · M6
+- Context: every module, class and function has a Google-style docstring (ruff `D` rules), but they
+  could only be read in the code, and the architecture and decisions were separate Markdown files.
+- Decision:
+  - `just docs` builds `docs/watchtower.pdf` with Sphinx: `architecture.md` and
+    `decisions.md` (through myst-parser), and an API reference that autodoc and napoleon write
+    from the docstrings of each package's public names (its `__all__`, ADR-015). Names that the
+    root package re-exports are described once, under their own package.
+  - rinohtype writes the PDF directly, so no LaTeX installation is needed. Sphinx and rinohtype
+    are in their own `docs` dependency group, outside `dev`, as only this recipe uses them.
+  - The PDF is committed, so it can be read on GitHub without installing anything. It is rebuilt
+    with `just docs` in the same PR as a change to the docs or the docstrings.
+  - Warnings fail the build, so a broken link or docstring is noticed; CI builds the PDF on Ubuntu
+    for that reason.
+  - Code blocks in the Markdown files stay within 76 columns, so diagrams fit the PDF page.
+- Alternatives: Sphinx's LaTeX builder (needs a TeX installation of several gigabytes); pdoc (HTML
+  only); WeasyPrint-based builders (need the Pango system libraries); only building it, not
+  committing it (a reader would have to install the docs tools first).
+- Consequences: the committed PDF falls behind if someone forgets `just docs`; the Markdown files
+  and the docstrings remain the source. Markdown that GitHub shows
+  must also be valid for Sphinx, e.g. the ADR index links use GitHub's heading anchors, which the
+  Sphinx settings reproduce.
