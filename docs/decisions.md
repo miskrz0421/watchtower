@@ -137,9 +137,10 @@ PR that makes the decision.
 - Decision: all time-based logic (scheduler, backoff, quiet hours, rate limits) gets its time
   from a `Clock` object; tests use `FakeClock`.
 - Why: tests never `sleep()`, and time-based behaviour can be tested exactly.
-- Note (M6): only the scheduler and its states use a `Clock`. The notifier decorators (ADR-026),
-  `@retry` (ADR-029) and `PoliteTransport` (ADR-030) take plain `now` and `sleep` functions
-  instead, as they need nothing else from a clock; tests pass fake ones.
+- Note (M6): only the scheduler uses a `Clock`, to decide when checks run. Timestamps of
+  snapshots, events and checks are read from the real time. The notifier decorators (ADR-026),
+  `@retry` (ADR-029) and `PoliteTransport` (ADR-030) take plain `now` and `sleep` functions,
+  as they need nothing else from a clock; tests pass fake ones.
 
 ## ADR-009: Stdlib where it is good enough
 - Status: accepted · M1
