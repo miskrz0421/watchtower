@@ -69,7 +69,7 @@ packages = ["src/watchtower", "examples/fake_listings"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
-    "gui: tests that need PySide6 and a display (run with: uv run pytest -m gui)",
+    "gui: tests that need PySide6; they run offscreen (run with: uv run pytest -m gui)",
     "network: tests that hit a real local HTTP server",
 ]
 cache_dir = ".artifacts/pytest"

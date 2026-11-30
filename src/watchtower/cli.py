@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from collections.abc import Sequence
 from functools import partial
@@ -184,6 +185,22 @@ def _run_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _require_display() -> None:
+    """Fail with a clear message where Qt would abort for lack of a display.
+
+    Raises:
+        WatchtowerError: If on Linux neither X11 nor Wayland is available and
+            no Qt platform is chosen with QT_QPA_PLATFORM.
+    """
+    display_variables = ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
+    if sys.platform == "linux" and not any(os.environ.get(name) for name in display_variables):
+        msg = (
+            "The gui command needs a display, but DISPLAY and WAYLAND_DISPLAY are not set; "
+            "`watchtower run` runs the same watchers without a window"
+        )
+        raise WatchtowerError(msg)
+
+
 def _gui_command(args: argparse.Namespace) -> int:
     """Run the watchers of a config file in the tray app until Quit.
 
@@ -194,15 +211,20 @@ def _gui_command(args: argparse.Namespace) -> int:
         The exit code of the app.
 
     Raises:
-        WatchtowerError: If the gui extra is missing, or the config or the
-            database cannot be used.
+        WatchtowerError: If the gui extra or a system library it needs is
+            missing, there is no display, or the config or the database
+            cannot be used.
     """
     # Imported here, so the other commands work without the gui extra (ADR-003).
     try:
         from watchtower.gui import run_gui
-    except ImportError as err:
+    except ModuleNotFoundError as err:
         msg = "The gui command requires PySide6; install it with `uv sync --extra gui`"
         raise MissingDependencyError(msg) from err
+    except ImportError as err:
+        msg = f"PySide6 cannot load a system library ({err}); install them with `just system-deps`"
+        raise MissingDependencyError(msg) from err
+    _require_display()
 
     config = load_config(args.config)
     event_bus = EventBus()

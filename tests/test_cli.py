@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import importlib.abc
 import logging
 import socket
 import sys
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from textwrap import dedent
+from types import ModuleType
 
 import pytest
 
@@ -321,6 +324,46 @@ def test_gui_without_gui_extra_is_an_error(
     err = capsys.readouterr().err
     assert err.startswith("Error:")
     assert "uv sync --extra gui" in err
+
+
+class _MissingSystemLibrary(importlib.abc.MetaPathFinder):
+    """Fail the import of the gui package the way PySide6 does without libGL."""
+
+    def find_spec(
+        self, fullname: str, path: Sequence[str] | None, target: ModuleType | None = None
+    ) -> None:
+        """Raise the ImportError of a missing shared library for the gui package."""
+        if fullname == "watchtower.gui":
+            raise ImportError("libGL.so.1: cannot open shared object file")
+
+
+def test_gui_without_a_system_library_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that gui names the missing library and the command that installs it."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "watchtower.gui")
+    monkeypatch.setattr(sys, "meta_path", [_MissingSystemLibrary(), *sys.meta_path])
+
+    assert main(["gui", str(_file_config(tmp_path, watched))]) == 1
+    err = capsys.readouterr().err
+    assert "libGL.so.1" in err
+    assert "just system-deps" in err
+
+
+def test_gui_without_a_display_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that gui on Linux without X11 or Wayland points to the run command."""
+    watched = tmp_path / "notes.txt"
+    watched.write_text("contents\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", "linux")
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert main(["gui", str(_file_config(tmp_path, watched))]) == 1
+    assert "`watchtower run`" in capsys.readouterr().err
 
 
 @pytest.mark.network
