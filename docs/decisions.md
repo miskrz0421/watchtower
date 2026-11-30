@@ -41,6 +41,7 @@ PR that makes the decision.
 - [ADR-034: The registry checks plugins and their arguments](#adr-034-the-registry-checks-plugins-and-their-arguments)
 - [ADR-035: Plugin modules are listed in the config file](#adr-035-plugin-modules-are-listed-in-the-config-file)
 - [ADR-036: Qt's system libraries are installed by a recipe, and missing ones give clear errors](#adr-036-qts-system-libraries-are-installed-by-a-recipe-and-missing-ones-give-clear-errors)
+- [ADR-037: Code documentation is a PDF generated from the docs and the docstrings](#adr-037-code-documentation-is-a-pdf-generated-from-the-docs-and-the-docstrings)
 
 **Template** for a new entry
 
@@ -798,3 +799,27 @@ PR that makes the decision.
 - Consequences: a new Qt module that needs another library means adding it to the three lists of
   the recipe. Windows and macOS need nothing extra. Inside a container without a display the GUI
   cannot start, but `run`, `check` and the tests work.
+
+## ADR-037: Code documentation is a PDF generated from the docs and the docstrings
+- Status: accepted · M6
+- Context: every module, class and function has a Google-style docstring (ruff `D` rules), but they
+  could only be read in the code, and the architecture and decisions were separate Markdown files.
+- Decision:
+  - `just docs` builds `docs/watchtower.pdf` with Sphinx: `architecture.md` and
+    `decisions.md` (through myst-parser), and an API reference that autodoc and napoleon write
+    from the docstrings of each package's public names (its `__all__`, ADR-015). Names that the
+    root package re-exports are described once, under their own package.
+  - rinohtype writes the PDF directly, so no LaTeX installation is needed. Sphinx and rinohtype
+    are in their own `docs` dependency group, outside `dev`, as only this recipe uses them.
+  - The PDF is committed, so it can be read on GitHub without installing anything. It is rebuilt
+    with `just docs` in the same PR as a change to the docs or the docstrings.
+  - Warnings fail the build, so a broken link or docstring is noticed; CI builds the PDF on Ubuntu
+    for that reason.
+  - Code blocks in the Markdown files stay within 76 columns, so diagrams fit the PDF page.
+- Alternatives: Sphinx's LaTeX builder (needs a TeX installation of several gigabytes); pdoc (HTML
+  only); WeasyPrint-based builders (need the Pango system libraries); only building it, not
+  committing it (a reader would have to install the docs tools first).
+- Consequences: the committed PDF falls behind if someone forgets `just docs`; the Markdown files
+  and the docstrings remain the source. Markdown that GitHub shows
+  must also be valid for Sphinx, e.g. the ADR index links use GitHub's heading anchors, which the
+  Sphinx settings reproduce.

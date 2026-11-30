@@ -26,3 +26,8 @@ jobs:
 
       # The checks
       - run: just check
+
+      # The code documentation must still build without warnings (ADR-037)
+      - name: Build the documentation PDF
+        if: runner.os == 'Linux'
+        run: just docs

@@ -84,6 +84,14 @@ check:
     @uv run mypy
     @uv run pytest --cov=watchtower
 
+# ---------------------------------------------------------------- docs
+
+# Build the code documentation PDF (architecture, decisions, API) and copy it to docs/watchtower.pdf
+[group('docs')]
+docs:
+    @uv run --group docs sphinx-build --quiet --fail-on-warning --builder rinoh docs .artifacts/docs
+    @cp .artifacts/docs/watchtower.pdf docs/watchtower.pdf
+
 # ---------------------------------------------------------------- run
 
 # Run the app, e.g. `just watchtower run examples/config.yaml`
