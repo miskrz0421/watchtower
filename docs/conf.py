@@ -24,11 +24,6 @@ napoleon_numpy_docstring = False
 highlight_language = "text"
 
 
-# GitHub's heading anchors, so the links in decisions.md also work in the PDF.
-myst_heading_anchors = 2
-myst_heading_slug_func = "mdit_py_plugins.anchors.index.slugify"
-
-
 def _skip_reexported(
     app: Sphinx, what: str, name: str, obj: object, skip: bool, options: object
 ) -> bool | None:

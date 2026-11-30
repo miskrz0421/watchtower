@@ -40,7 +40,7 @@ PR that makes the decision.
 - [ADR-033: A disabled watcher alerts the user through its own notifiers](#adr-033-a-disabled-watcher-alerts-the-user-through-its-own-notifiers)
 - [ADR-034: The registry checks plugins and their arguments](#adr-034-the-registry-checks-plugins-and-their-arguments)
 - [ADR-035: Plugin modules are listed in the config file](#adr-035-plugin-modules-are-listed-in-the-config-file)
-- [ADR-036: Qt's system libraries are installed by a recipe, and missing ones give clear errors](#adr-036-qts-system-libraries-are-installed-by-a-recipe-and-missing-ones-give-clear-errors)
+- [ADR-036: Installing Qt's system libraries, and clear errors without them](#adr-036-installing-qts-system-libraries-and-clear-errors-without-them)
 - [ADR-037: Code documentation is a PDF generated from the docs and the docstrings](#adr-037-code-documentation-is-a-pdf-generated-from-the-docs-and-the-docstrings)
 
 **Template** for a new entry
@@ -137,6 +137,9 @@ PR that makes the decision.
 - Decision: all time-based logic (scheduler, backoff, quiet hours, rate limits) gets its time
   from a `Clock` object; tests use `FakeClock`.
 - Why: tests never `sleep()`, and time-based behaviour can be tested exactly.
+- Note (M6): only the scheduler and its states use a `Clock`. The notifier decorators (ADR-026),
+  `@retry` (ADR-029) and `PoliteTransport` (ADR-030) take plain `now` and `sleep` functions
+  instead, as they need nothing else from a clock; tests pass fake ones.
 
 ## ADR-009: Stdlib where it is good enough
 - Status: accepted · M1
@@ -152,7 +155,7 @@ PR that makes the decision.
 
 ## ADR-011: Discord is the only external notification channel
 - Status: accepted · M4
-- Decision: a `DiscordNotifier` posts to a webhook. Console and desktop tray notifications are
+- Decision: a `DiscordNotifier` posts to a webhook. Console output and desktop notifications are
   the other two notifiers.
 
 ## ADR-012: Item keys and what counts as a changed item
@@ -299,7 +302,7 @@ PR that makes the decision.
   threshold (forces tests for lines like `if TYPE_CHECKING`, or exclusion comments in the
   code); a threshold only as a team rule (nobody checks it).
 - Consequences: just is one more tool to install (`uv tool install rust-just`); every recipe
-  is a plain `uv run` line, so the project still works without it. `uv sync` is needed after
+  is a few plain shell lines, mostly `uv run ...`, so the project still works without it. `uv sync` is needed after
   pulling a change to the entry points. The wheel contains the demo website; acceptable for a
   project that is not published.
 
@@ -529,7 +532,7 @@ PR that makes the decision.
 
 ## ADR-025: Diff text storage in history
 - Status: accepted · M5
-- Context: `TextDiffer` generates `Change(kind=ChangeKind.TEXT, diff_text=...)` containing unified diffs.
+- Context: `TextDiff` generates `Change(kind=ChangeKind.TEXT, diff_text=...)` containing unified diffs.
   Previously, `HistoryStore` and `ChangeRecord` only tracked structured item fields (`key`, `title`,
   `price`, `old_price`), discarding `diff_text`. The M5 Changes tab needs historical diffs to show
   the text details of changes.
@@ -767,7 +770,7 @@ PR that makes the decision.
 - Consequences: a config file can run code, so it has to be trusted like the plugin itself; it
   already names the database and the webhooks. Editing a loaded plugin file needs a restart.
 
-## ADR-036: Qt's system libraries are installed by a recipe, and missing ones give clear errors
+## ADR-036: Installing Qt's system libraries, and clear errors without them
 - Status: accepted · M6
 - Context: the PySide6 wheels contain Qt, but Qt loads libraries of the operating system: OpenGL,
   EGL, xkbcommon, D-Bus and fontconfig, and the xcb or Wayland libraries for a window. WSL,
@@ -798,7 +801,9 @@ PR that makes the decision.
   notification service).
 - Consequences: a new Qt module that needs another library means adding it to the three lists of
   the recipe. Windows and macOS need nothing extra. Inside a container without a display the GUI
-  cannot start, but `run`, `check` and the tests work.
+  cannot start, but `run`, `check` and the tests work. PySide6 has Linux wheels only for glibc 2.34
+  or newer (Debian 12, Ubuntu 22.04, Fedora 35 and later); older systems and Alpine can install the
+  app only without the `gui` extra.
 
 ## ADR-037: Code documentation is a PDF generated from the docs and the docstrings
 - Status: accepted · M6
@@ -816,10 +821,13 @@ PR that makes the decision.
   - Warnings fail the build, so a broken link or docstring is noticed; CI builds the PDF on Ubuntu
     for that reason.
   - Code blocks in the Markdown files stay within 76 columns, so diagrams fit the PDF page.
+  - Three things are adjusted for the PDF in `docs/conf.py`: the index of this file is left out
+    (rinohtype prints its links as "Section 2.2", and the table of contents lists every ADR
+    anyway), signatures show defaults as written in the code, and `*` and `/` in signatures are
+    shown without the explanations rinohtype would print next to them.
 - Alternatives: Sphinx's LaTeX builder (needs a TeX installation of several gigabytes); pdoc (HTML
   only); WeasyPrint-based builders (need the Pango system libraries); only building it, not
   committing it (a reader would have to install the docs tools first).
 - Consequences: the committed PDF falls behind if someone forgets `just docs`; the Markdown files
-  and the docstrings remain the source. Markdown that GitHub shows
-  must also be valid for Sphinx, e.g. the ADR index links use GitHub's heading anchors, which the
-  Sphinx settings reproduce.
+  and the docstrings remain the source. The Markdown files must be valid for both GitHub and
+  Sphinx.
