@@ -12,6 +12,34 @@ default:
 install:
     @uv sync
 
+# Install the system libraries Qt needs on Linux (apt, dnf or pacman); asks for sudo
+[group('setup')]
+[linux]
+system-deps:
+    #!/usr/bin/env sh
+    set -eu
+    # `sudo` only when not root: containers often run as root without it.
+    sudo=$([ "$(id -u)" -eq 0 ] || echo sudo)
+    if command -v apt-get >/dev/null; then
+        $sudo apt-get update
+        $sudo apt-get install -y libgl1 libegl1 libdbus-1-3 libfontconfig1 libglib2.0-0 \
+            libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xfixes0 libxcb-xkb1 libwayland-client0 libwayland-cursor0 libwayland-egl1
+    elif command -v dnf >/dev/null; then
+        $sudo dnf install -y mesa-libGL mesa-libEGL dbus-libs fontconfig glib2 \
+            libxkbcommon libxkbcommon-x11 libX11-xcb xcb-util-cursor xcb-util-wm \
+            xcb-util-image xcb-util-keysyms xcb-util-renderutil libwayland-client \
+            libwayland-cursor libwayland-egl
+    elif command -v pacman >/dev/null; then
+        $sudo pacman -S --needed --noconfirm libglvnd dbus fontconfig glib2 libxkbcommon \
+            libxkbcommon-x11 libx11 xcb-util-cursor xcb-util-wm xcb-util-image \
+            xcb-util-keysyms xcb-util-renderutil wayland
+    else
+        echo "Unknown package manager: install the libraries listed in the README" >&2
+        exit 1
+    fi
+
 # Remove generated files: tool caches, coverage data and Python bytecode
 [group('setup')]
 clean:
